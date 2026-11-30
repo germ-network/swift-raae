@@ -304,7 +304,7 @@ parsing in `Sources/SEAL/Envelope.swift`:
   header width before subtracting, and derives `n_seg` by division, so for every
   index below `segmentCount` the block range lies inside the object (the last block
   ends exactly at `objectByteCount`). Index accessors return `nil` past the end.
-  `parseHeader`, `parsePrefix` and the envelope readers check the byte count against
+  `parseHeader` and the envelope reader check the byte count against
   the header or prefix width before slicing, and slice relative to `startIndex`.
 - **Overflow.** Swift integer arithmetic traps rather than wraps, so an overflow
   cannot turn into an out-of-bounds access. On the read path none is reachable:

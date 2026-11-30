@@ -19,7 +19,7 @@ extension SEALConfiguration {
 	/// Every entry point (``seal(_:cek:globalAssociatedData:)``,
 	/// ``open(_:cek:globalAssociatedData:)``, ``startEncryption(cek:globalAssociatedData:)``,
 	/// ``startDecryption(cek:headerBlock:globalAssociatedData:)``,
-	/// ``sealEnvelope(_:cek:globalAssociatedData:)``) then reads and writes the
+	/// ``envelopePrefix``) then reads and writes the
 	/// shipped format. Its envelopes carry version `0x01`.
 	public static func draft02Simple(aeadID: UInt16, kdfID: UInt16) throws
 		-> SEALConfiguration
