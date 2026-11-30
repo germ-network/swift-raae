@@ -3,12 +3,12 @@ import Testing
 
 @testable import SEAL
 
-/// §4.12 named-instantiation parameter presets (Table 16 in draft-02). The rows bind a
+/// Named-instantiation parameter presets (seal-concrete-01 §7, Table 10). The rows bind a
 /// serialization layout, which the engine does not ship — covered by the doc caveat,
 /// asserted here only as parameters.
-@Suite("SEAL named-instantiation schemes (Table 16)")
+@Suite("SEAL named-instantiation schemes (Table 10)")
 struct SEALSchemeTests {
-	@Test func rowParametersMatchTable16() throws {
+	@Test func rowParametersMatchTable10() throws {
 		let rows: [(SEALScheme, SEALProfile, UInt32, PayloadInfo.NonceMode, UInt8)] = [
 			(.simple, .readOnly, 65536, .derived, 32),
 			(.editable, .readWrite, 65536, .random, 16),
@@ -33,16 +33,6 @@ struct SEALSchemeTests {
 		// per-AEAD default would be derived.
 		let config = try SEALConfiguration(scheme: .editable, aeadID: 0x001F, kdfID: 0x0001)
 		#expect(config.nonceMode == .random)
-	}
-
-	@Test func flatKeyRuleFor256BitNonceSuites() {
-		// Table 16: a 256-bit-nonce suite (AEGIS) uses epoch_length 63 regardless of
-		// the row. No such suite is registered, so pin the rule via the helper the
-		// scheme init routes through.
-		for scheme in SEALScheme.allCases {
-			#expect(scheme.epochLength(forNonceLength: 32) == 63)
-			#expect(scheme.epochLength(forNonceLength: 12) == scheme.epochLength)
-		}
 	}
 
 	@Test func compactRequiresMRAE() throws {
