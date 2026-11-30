@@ -103,8 +103,7 @@ struct SEALSnapshotTests {
 		let rewriter = try config.resumeWriting(
 			cek: cek, header: header, snapshot: Vectors.snapshot(from: v),
 			segments: segments,
-			usageState: SEALUsageState(
-				epochCounts: [0: 1, 1: 1], segmentWrites: [0: 1, 1: 1]))
+			usageState: SEALUsageState(epochCounts: [0: 1, 1: 1]))
 
 		let (replacement, snapshot) = try rewriter.rewrite(
 			Hex.decode(rewriteBlock["new_plaintext_hex"] as! String),

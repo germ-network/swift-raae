@@ -8,7 +8,7 @@ extension SEALConfiguration {
 	/// The 32-octet per-object salt is generated internally from the system CSPRNG —
 	/// salt uniqueness is what keeps two objects under one CEK from sharing a key
 	/// schedule — and the returned writer owns every other sharp edge: nonce
-	/// generation, the §5.9 budget (hard caps), snapshot maintenance, and the
+	/// generation, the usage budgets (hard caps), snapshot maintenance, and the
 	/// write-each-index-once discipline.
 	///
 	/// - Parameter globalAssociatedData: the raAE `G` (§4.6) — whole-message
@@ -22,7 +22,7 @@ extension SEALConfiguration {
 			advantageLog2: 32)
 	}
 
-	/// Test seam: a writer with a non-default §5.9 collision-advantage target
+	/// Test seam: a writer with a non-default advantage target
 	/// (larger values shrink the budgets so tests can reach them). The public path
 	/// always uses the draft's `2^-32`.
 	static func startEncryptionForTesting(
@@ -37,7 +37,7 @@ extension SEALConfiguration {
 /// The authoring half of the engine: `EncSeg` over an immutable schedule with the
 /// discipline the spec assigns to writers built in — each index written exactly once
 /// (rewrite is the Stage-C rewriter's job, snapshot rebind included), one final
-/// segment which must be the highest index, hard §5.9 budget caps, and
+/// segment which must be the highest index, hard usage-budget caps, and
 /// internal snapshot accounting (the raw accumulator never leaves the writer).
 ///
 /// A mutable reference type and **not** `Sendable`; serialize external access.
@@ -62,6 +62,8 @@ public final class SEALWriter {
 	/// snapshot authenticator (`SEAL-RO-v1`, `snap_id 0x0000`).
 	private var accumulator: SecretBytes?
 	private var epochCounts: [UInt64: UInt64] = [:]
+	/// Present exactly for derived-nonce MRAE objects.
+	private var meter: WorkloadMeter?
 	private var written: Set<UInt64> = []
 	private var maxIndex: UInt64?
 	private var finalIndex: UInt64?
@@ -83,6 +85,7 @@ public final class SEALWriter {
 		self.header = SealedObjectHeader(
 			payloadInfo: info, commitment: schedule.commitment)
 		self.budget = schedule.usageBudget(advantageLog2: advantageLog2)
+		self.meter = budget.workloadLimit.map { WorkloadMeter(limit: $0) }
 		if configuration.snapID == SnapID.maskedMultisetHash {
 			let hash = MaskedMultisetHash(schedule: schedule)
 			self.snapshotHash = hash
@@ -110,14 +113,24 @@ public final class SEALWriter {
 			throw SEALError.duplicateFinalSegment(
 				existing: existing, new: position.index)
 		}
-		// §5.9: hard per-epoch-key cap. Per-segment caps are structural here — each
-		// index is written exactly once.
+		// Hard per-epoch-key cap. Each index is written exactly once, which is the
+		// per-segment discipline.
 		let epoch = position.index >> schedule.payloadInfo.epochLength
 		let nextCount = (epochCounts[epoch] ?? 0) + 1
 		if exceedsBudget(nextCount, limitLog2: budget.perEpochKeyLog2) {
 			throw SEALError.epochBudgetExceeded(
 				epochIndex: epoch, limitLog2: budget.perEpochKeyLog2)
 		}
+		// Derived-nonce MRAE: the object workload, checked before anything is encrypted.
+		let blocks =
+			meter == nil
+			? 0
+			: UsageBudget.accountedBlocks(
+				plaintextByteCount: plaintext.count,
+				segmentAADByteCount: Segment.aadDerivedMode(
+					associatedData: associatedData, kdf: schedule.kdf
+				).count)
+		let pairTotal = try meter?.check(adding: blocks, at: position.index)
 
 		let segment: SealedSegment
 		switch configuration.nonceMode {
@@ -139,6 +152,9 @@ public final class SEALWriter {
 
 		// Commit state only after the encryption succeeded.
 		epochCounts[epoch] = nextCount
+		if let pairTotal {
+			meter?.commit(adding: blocks, at: position.index, pairTotal: pairTotal)
+		}
 		written.insert(position.index)
 		maxIndex = max(maxIndex ?? position.index, position.index)
 		if position.isFinal { finalIndex = position.index }
@@ -188,9 +204,7 @@ public final class SEALWriter {
 		return SealedObject(
 			header: header, snapshot: snapshot, segmentCount: UInt64(written.count),
 			usageState: SEALUsageState(
-				epochCounts: epochCounts,
-				segmentWrites: Dictionary(
-					uniqueKeysWithValues: written.map { ($0, UInt64(1)) })))
+				epochCounts: epochCounts, pairBlocks: meter?.pairBlocks ?? [:]))
 	}
 }
 

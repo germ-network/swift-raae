@@ -15,7 +15,7 @@ extension SEALConfiguration {
 	/// never crosses the API in either direction.
 	///
 	/// - Parameter segments: the object's complete current segment set (any order).
-	/// - Parameter usageState: the §5.9.5 counters persisted when the object was
+	/// - Parameter usageState: the usage counters persisted when the object was
 	///   last frozen (``SealedObject/usageState`` or ``SEALRewriter/usageState``).
 	///   Required: budgets MUST survive a freeze, and the engine cannot reconstruct
 	///   how many encryptions a key has absorbed.
@@ -33,7 +33,7 @@ extension SEALConfiguration {
 			globalAssociatedData: globalAssociatedData, advantageLog2: 32)
 	}
 
-	/// Test seam: a rewriter with a non-default §5.9 collision-advantage target
+	/// Test seam: a rewriter with a non-default advantage target
 	/// (larger values shrink the budgets so tests can reach them).
 	static func resumeWritingForTesting(
 		configuration: SEALConfiguration, cek: SymmetricKey, header: SealedObjectHeader,
@@ -68,10 +68,16 @@ public final class SEALRewriter {
 	/// index → current tag: `rewrite` only replaces a segment it can match here.
 	private var currentTags: [UInt64: [UInt8]]
 	private var state: SEALUsageState
+	/// Present exactly for derived-nonce MRAE objects.
+	private var meter: WorkloadMeter?
 
-	/// The §5.9.5 counters including every rewrite so far — persist on freeze and
+	/// The usage counters including every rewrite so far — persist on freeze and
 	/// hand back to the next `resumeWriting`.
-	public var usageState: SEALUsageState { state }
+	public var usageState: SEALUsageState {
+		SEALUsageState(
+			epochCounts: state.epochCounts,
+			pairBlocks: meter?.pairBlocks ?? state.pairBlocks)
+	}
 
 	init(
 		configuration: SEALConfiguration, cek: SymmetricKey, header: SealedObjectHeader,
@@ -107,6 +113,9 @@ public final class SEALRewriter {
 				($0.position.index, $0.tag(length: schedule.aead.tagLength))
 			})
 		self.state = usageState
+		self.meter = self.budget.workloadLimit.map {
+			WorkloadMeter(limit: $0, pairBlocks: usageState.pairBlocks)
+		}
 	}
 
 	/// `RewriteSeg(S, p, A_i, M'_i, C_i, snapshot)` (§3.3): replace one segment in
@@ -125,20 +134,23 @@ public final class SEALRewriter {
 		guard currentTags[position.index] == oldTag else {
 			throw SEALError.segmentNotInVerifiedSet(position.index)
 		}
-		// §5.9 hard caps: a rewrite is an encryption against both pools.
+		// Hard cap: a rewrite is an encryption against the epoch key's pool.
 		let epoch = position.index >> schedule.payloadInfo.epochLength
 		let nextEpochCount = (state.epochCounts[epoch] ?? 0) + 1
 		if exceedsBudget(nextEpochCount, limitLog2: budget.perEpochKeyLog2) {
 			throw SEALError.epochBudgetExceeded(
 				epochIndex: epoch, limitLog2: budget.perEpochKeyLog2)
 		}
-		let nextSegmentCount = (state.segmentWrites[position.index] ?? 0) + 1
-		if let perSegment = budget.perSegmentLog2,
-			exceedsBudget(nextSegmentCount, limitLog2: perSegment)
-		{
-			throw SEALError.segmentBudgetExceeded(
-				index: position.index, limitLog2: perSegment)
-		}
+		// Derived-nonce MRAE: the object workload, checked before anything is encrypted.
+		let blocks =
+			meter == nil
+			? 0
+			: UsageBudget.accountedBlocks(
+				plaintextByteCount: plaintext.count,
+				segmentAADByteCount: Segment.aadDerivedMode(
+					associatedData: associatedData, kdf: schedule.kdf
+				).count)
+		let pairTotal = try meter?.check(adding: blocks, at: position.index)
 
 		let replacement: SealedSegment
 		switch configuration.nonceMode {
@@ -164,7 +176,9 @@ public final class SEALRewriter {
 			hash.rewriteDelta(index: position.index, oldTag: oldTag, newTag: newTag))
 		currentTags[position.index] = newTag
 		state.epochCounts[epoch] = nextEpochCount
-		state.segmentWrites[position.index] = nextSegmentCount
+		if let pairTotal {
+			meter?.commit(adding: blocks, at: position.index, pairTotal: pairTotal)
+		}
 		let published = hash.publishedState(
 			segmentCount: segmentCount,
 			accumulator: accumulator.withUnsafeBytes { Array($0) })

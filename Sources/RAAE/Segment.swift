@@ -42,9 +42,8 @@ public enum Segment {
 		case writeOnceRequiresMeteredEncryptor
 		/// The segment plaintext (on decrypt: the plaintext length implied by
 		/// `len(ct||tag) − Nt`) exceeded the schedule's `segment_max` (§4.4). Enforced on
-		/// both paths: the §5.9.7.4 per-segment budget assumes at most `segment_max`
-		/// octets per segment, so an oversized segment would silently weaken the metered
-		/// data-volume bound.
+		/// both paths: the usage budgets assume at most `segment_max` octets per segment,
+		/// so an oversized segment would silently weaken the metered data-volume bound.
 		case exceedsSegmentMax(length: Int, segmentMax: UInt32)
 	}
 
@@ -196,7 +195,7 @@ public enum Segment {
 	}
 
 	/// The unmetered derived-mode encryption core. `package`-scoped: the SEAL writer
-	/// calls this after enforcing its write-each-index-once discipline and the §5.9
+	/// calls this after enforcing its write-each-index-once discipline and its usage
 	/// budget — the metering is what licenses the write-once non-MRAE pairing; every
 	/// external caller goes through
 	/// ``encryptDerived(schedule:position:associatedData:plaintext:)``, which gates it.

@@ -40,8 +40,9 @@ public struct SealedSegment: Equatable, Sendable {
 	}
 }
 
-/// The §5.9.5 usage counters: how many encryptions each epoch key and each segment
-/// has absorbed. Host-private accounting, not part of the stored object — persist it
+/// The usage counters: how many encryptions each epoch key has absorbed and, for
+/// derived-nonce MRAE objects, the accounted blocks at each segment index. Host-private
+/// accounting, not part of the stored object — persist it
 /// alongside a `SEAL-RW-v1` object that may be rewritten later, and hand it back to
 /// ``SEALConfiguration/resumeWriting(cek:header:snapshot:segments:usageState:globalAssociatedData:)``
 /// so the budgets survive the freeze. Losing it means the object must stay frozen
@@ -50,19 +51,15 @@ public struct SealedSegment: Equatable, Sendable {
 public struct SEALUsageState: Equatable, Sendable {
 	/// Encryptions per epoch index (`index >> epoch_length`).
 	public var epochCounts: [UInt64: UInt64]
-	/// Encryptions per segment index (the §5.9.7.4 hot-rewrite pool in derived mode).
-	public var segmentWrites: [UInt64: UInt64]
 	/// Derived-nonce MRAE only: accounted blocks per segment index, each index being
 	/// one (epoch key, nonce) pair. Their sum is `L_obj` and their maximum `B_obj`
 	/// (raae-04 §5.8.7.4).
 	public var pairBlocks: [UInt64: UInt64]
 
 	public init(
-		epochCounts: [UInt64: UInt64] = [:], segmentWrites: [UInt64: UInt64] = [:],
-		pairBlocks: [UInt64: UInt64] = [:]
+		epochCounts: [UInt64: UInt64] = [:], pairBlocks: [UInt64: UInt64] = [:]
 	) {
 		self.epochCounts = epochCounts
-		self.segmentWrites = segmentWrites
 		self.pairBlocks = pairBlocks
 	}
 }
@@ -94,7 +91,7 @@ public struct SealedObject: Equatable, Sendable {
 	public let snapshot: SEALSnapshot?
 	/// `n_seg` — the number of segments written.
 	public let segmentCount: UInt64
-	/// The §5.9.5 counters at finalize — persist alongside a rewritable object (see
+	/// The usage counters at finalize — persist alongside a rewritable object (see
 	/// ``SEALUsageState``); irrelevant for `SEAL-RO-v1`, which never rewrites.
 	public let usageState: SEALUsageState
 }

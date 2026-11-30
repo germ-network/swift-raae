@@ -62,26 +62,6 @@ struct SEALRewriteTests {
 	}
 
 	@Test func rewriteBudgetsAreHardStops() throws {
-		// Derived MRAE hot-rewrite cap (§5.9.7.4): advantage 2^-106 ⇒ birthday 11;
-		// segmentMax 16384 ⇒ log2 L = 10 ⇒ perSegmentLog2 = 1 ⇒ 2 encryptions per
-		// segment. The authoring write used one; the first rewrite is the second and
-		// last, the next throws.
-		let siv = try SEALConfiguration(
-			profile: .readWrite, aeadID: 0x001F, kdfID: 0x0001, segmentMax: 16384)
-		let cek = SEALConfiguration.generateCEK()
-		let writer = try siv.startEncryption(cek: cek)
-		let segment = try writer.encrypt(
-			[1], at: SegmentPosition(index: 0, isFinal: true))
-		let object = try writer.finalize()
-		let rewriter = try SEALConfiguration.resumeWritingForTesting(
-			configuration: siv, cek: cek, header: object.header,
-			snapshot: object.snapshot!.keyedSnapshot, segments: [segment],
-			usageState: object.usageState, advantageLog2: 106)
-		let (replacement, _) = try rewriter.rewrite([2], replacing: segment)
-		#expect(throws: SEALError.segmentBudgetExceeded(index: 0, limitLog2: 1)) {
-			_ = try rewriter.rewrite([3], replacing: replacement)
-		}
-
 		// Random-mode epoch cap: advantage 2^-91 ⇒ 8 per epoch key; the authoring
 		// pass already spent all 8 (epochLength 4 ⇒ indices 0..7 share epoch 0).
 		let gcm = try SEALConfiguration(

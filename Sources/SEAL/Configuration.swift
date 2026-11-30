@@ -17,7 +17,7 @@ public enum SEALError: Error, Equatable {
 	/// `finalize()` on a non-empty object whose highest index is not the (unique)
 	/// final segment.
 	case malformedFinality(finalIndex: UInt64?, maxIndex: UInt64)
-	/// The §5.9 per-epoch-key encryption budget would be exceeded. Always a hard
+	/// The per-epoch-key encryption budget would be exceeded. Always a hard
 	/// stop: the engine has no warn mode.
 	case epochBudgetExceeded(epochIndex: UInt64, limitLog2: Int)
 	/// The header's `payload_info` disagrees with this configuration (everything but
@@ -44,9 +44,6 @@ public enum SEALError: Error, Equatable {
 	/// the set the rewriter verified at resume (unknown index, or a stale copy from
 	/// before an earlier rewrite of the same index).
 	case segmentNotInVerifiedSet(UInt64)
-	/// The §5.9.7.4 per-segment (hot-rewrite) budget would be exceeded. Always a
-	/// hard stop.
-	case segmentBudgetExceeded(index: UInt64, limitLog2: Int)
 	/// A derived-nonce MRAE encryption would take `L_obj * B_obj` past the object's
 	/// workload limit (raae-04 §5.8.7.4). Always a hard stop: the object is frozen.
 	case workloadBudgetExceeded
