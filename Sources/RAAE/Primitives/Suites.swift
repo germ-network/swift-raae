@@ -53,6 +53,9 @@ public enum ProtocolID {
 	public static let immutable = Bytes.ascii("SEAL-RO-v1")
 	/// Mutable (rewritable) profile.
 	public static let mutable = Bytes.ascii("SEAL-RW-v1")
+	/// Append-only profile (seal-concrete-01 Table 5). Named only so the schedule can
+	/// refuse it: this package implements none of its append discipline.
+	static let appendOnly = Bytes.ascii("SEAL-AO-v1")
 }
 
 /// Schedule + snapshot label strings (draft §4.4.3 Table 3, §4.7.4).

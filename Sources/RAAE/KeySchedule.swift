@@ -33,7 +33,7 @@ public struct PayloadSchedule {
 	let nonceBase: SecretBytes?
 
 	/// Whether this schedule's protocol ID selects the write-once profile
-	/// (`SEAL-RO-v1`, §4.10.2): every segment is encrypted exactly once and never
+	/// (`SEAL-RO-v1`, seal-concrete-01 §3.2, Table 5): every segment is encrypted exactly once and never
 	/// rewritten. This is what licenses derived nonce mode with a non-MRAE AEAD
 	/// (§4.5.3.2) — the SEAL product's writer enforces the discipline structurally
 	/// for a single live writer.
@@ -65,10 +65,10 @@ public struct PayloadSchedule {
 		/// KDF, so silently accepting one would bind parameters this build cannot honor.
 		case unsupportedSnapID(UInt16)
 		/// The `(nonce_mode, snap_id)` tuple is not valid for the named profile
-		/// (§4.10.2, Table 13): `SEAL-RW-v1` requires `snap_id 0x0001` (random nonce,
-		/// or derived with an MRAE AEAD); `SEAL-RO-v1` pins derived nonce +
-		/// `snap_id 0x0000`. An encryptor MUST set a valid tuple and a decryptor MUST
-		/// reject an invalid one. Unknown protocol IDs carry their own profile rules
+		/// (seal-concrete-01 §3.2, Table 5): `SEAL-RW-v1` requires a snapshot
+		/// authenticator, and a derived nonce under it needs an MRAE AEAD; `SEAL-RO-v1`
+		/// requires derived nonce mode and admits `snap_id 0x0000` or `0x0001`. An
+		/// encryptor MUST set a valid tuple and a decryptor MUST reject an invalid one. Unknown protocol IDs carry their own profile rules
 		/// and are not constrained here.
 		/// Also thrown, carrying the object's own tuple, when the package-only draft-02
 		/// revision is asked for anything but the shipped `SEAL-simple` row.
@@ -133,6 +133,9 @@ public struct PayloadSchedule {
 		commitmentLength: Int? = nil
 	) throws {
 		try payloadInfo.validate()
+		guard protocolID != ProtocolID.appendOnly else {
+			throw ScheduleError.unsupportedProtocolID(protocolID)
+		}
 		if payloadInfo.wireRevision == .draft02SealSimple {
 			guard protocolID == ProtocolID.immutable, payloadInfo.segmentMax == 65536,
 				payloadInfo.nonceMode == .derived, payloadInfo.epochLength == 32,
@@ -163,15 +166,14 @@ public struct PayloadSchedule {
 		guard !(payloadInfo.nonceMode == .derived && !aead.isMRAE && !isWriteOnce) else {
 			throw ScheduleError.derivedModeRequiresMRAE(payloadInfo.aeadID)
 		}
-		// §4.10.2 Table 13: the named profiles admit only certain (nonce_mode,
-		// snap_id) tuples — SEAL-RO-v1 pins derived + snap none (write-once; the
-		// finality bit is the truncation signal), SEAL-RW-v1 requires the masked
-		// multiset hash so every rewritable object carries whole-object integrity.
-		// A decryptor MUST reject an invalid tuple; unknown protocol IDs define
-		// their own profile rules and are not constrained here.
+		// seal-concrete-01 §3.2, Table 5: SEAL-RO-v1 is derived-nonce with any snap_id
+		// (write-once), SEAL-RW-v1 forbids the null snapshot so every rewritable object
+		// carries whole-object integrity. A decryptor "MUST reject any object whose
+		// tuple is not" valid; unknown protocol IDs define their own profile rules and
+		// are not constrained here. The snap_ids themselves are limited to the known
+		// set above.
 		if isWriteOnce {
-			guard payloadInfo.nonceMode == .derived, payloadInfo.snapID == SnapID.none
-			else {
+			guard payloadInfo.nonceMode == .derived else {
 				throw ScheduleError.invalidProfileTuple(
 					nonceMode: payloadInfo.nonceMode, snapID: payloadInfo.snapID
 				)

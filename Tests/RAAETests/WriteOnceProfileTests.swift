@@ -13,7 +13,7 @@ struct WriteOnceProfileTests {
 		protocolID: [UInt8], aeadID: UInt16, segmentMax: UInt32 = 16384,
 		epochLength: UInt8 = 0, snapID: UInt16 = SnapID.none
 	) throws -> PayloadSchedule {
-		// §4.10.2 Table 13 pins SEAL-RO-v1 to derived nonce + snap_id 0x0000.
+		// seal-concrete-01 Table 5 requires derived nonce for SEAL-RO-v1.
 		let info = PayloadInfo(
 			aeadID: aeadID, segmentMax: segmentMax, kdfID: 0x0001, snapID: snapID,
 			nonceMode: .derived, epochLength: epochLength,
@@ -34,7 +34,7 @@ struct WriteOnceProfileTests {
 		}
 		// The mutable profile is not write-once (its derived mode still requires MRAE;
 		// see SecurityHardeningTests.derivedModeWithNonMRAEIsRejected). RW requires
-		// the masked multiset hash (Table 13).
+		// a snapshot authenticator (seal-concrete-01 Table 5).
 		let mutableSIV = try makeSchedule(
 			protocolID: ProtocolID.mutable, aeadID: 0x001F,
 			snapID: SnapID.maskedMultisetHash)

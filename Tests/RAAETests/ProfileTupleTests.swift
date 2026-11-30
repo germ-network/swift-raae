@@ -2,11 +2,11 @@ import Crypto
 import RAAE
 import Testing
 
-/// §4.10.2 Table 13: only certain `(nonce_mode, snap_id)` tuples are valid under each
-/// named profile — SEAL-RW-v1 requires the masked multiset hash (random nonce, or
-/// derived with an MRAE AEAD); SEAL-RO-v1 pins derived nonce + snap none. An encryptor
-/// MUST set a valid tuple and a decryptor MUST reject an invalid one.
-@Suite("Profile (nonce_mode, snap_id) tuples (Table 13)")
+/// seal-concrete-01 Table 5: only certain `(nonce_mode, snap_id)` tuples are valid under each
+/// named profile — SEAL-RW-v1 requires a snapshot authenticator (random nonce, or
+/// derived with an MRAE AEAD); SEAL-RO-v1 requires derived nonce. An encryptor MUST set
+/// a valid tuple and a decryptor MUST reject an invalid one.
+@Suite("Profile (nonce_mode, snap_id) tuples (Table 5)")
 struct ProfileTupleTests {
 	func makeSchedule(
 		protocolID: [UInt8], aeadID: UInt16, nonceMode: PayloadInfo.NonceMode,
@@ -30,13 +30,16 @@ struct ProfileTupleTests {
 		_ = try makeSchedule(
 			protocolID: ProtocolID.mutable, aeadID: 0x001F, nonceMode: .derived,
 			snapID: SnapID.maskedMultisetHash)
-		// RO: derived + none, any AEAD (write-once keeps each nonce unique).
+		// RO: derived + none or MMH, any AEAD (write-once keeps each nonce unique).
 		_ = try makeSchedule(
 			protocolID: ProtocolID.immutable, aeadID: 0x0002, nonceMode: .derived,
 			snapID: SnapID.none)
 		_ = try makeSchedule(
 			protocolID: ProtocolID.immutable, aeadID: 0x001F, nonceMode: .derived,
 			snapID: SnapID.none)
+		_ = try makeSchedule(
+			protocolID: ProtocolID.immutable, aeadID: 0x0002, nonceMode: .derived,
+			snapID: SnapID.maskedMultisetHash)
 	}
 
 	@Test func mutableProfileRequiresSnapshot() {
@@ -51,7 +54,7 @@ struct ProfileTupleTests {
 		}
 	}
 
-	@Test func writeOnceProfilePinsDerivedPlusNone() {
+	@Test func writeOnceProfileRequiresDerived() {
 		// RO + random nonce is invalid regardless of snap_id.
 		#expect(
 			throws: PayloadSchedule.ScheduleError.invalidProfileTuple(
@@ -62,21 +65,10 @@ struct ProfileTupleTests {
 				nonceMode: .random,
 				snapID: SnapID.none)
 		}
-		// RO + the masked multiset hash is invalid: no snapshot authenticator runs
-		// under the immutable profile (the finality bit is the truncation signal).
-		#expect(
-			throws: PayloadSchedule.ScheduleError.invalidProfileTuple(
-				nonceMode: .derived, snapID: SnapID.maskedMultisetHash)
-		) {
-			_ = try makeSchedule(
-				protocolID: ProtocolID.immutable, aeadID: 0x0002,
-				nonceMode: .derived,
-				snapID: SnapID.maskedMultisetHash)
-		}
 	}
 
 	@Test func unknownProtocolIDsAreNotTupleConstrained() throws {
-		// Custom profiles carry their own rules: the Table-13 tuples do not apply,
+		// Custom profiles carry their own rules: the Table 5 tuples do not apply,
 		// but the strict MRAE gate for derived mode still does.
 		_ = try makeSchedule(
 			protocolID: Array("CUSTOM-v1".utf8), aeadID: 0x0002, nonceMode: .random,
