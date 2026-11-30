@@ -298,7 +298,7 @@ extension SEALEnvelope {
 	/// `.current`, `0x01` (frozen) for `.draft02SealSimple`.
 	static func version(for revision: WireRevision) -> UInt8 {
 		switch revision {
-		case .current: 0x02
+		case .current: currentVersion
 		case .draft02SealSimple: 0x01
 		}
 	}

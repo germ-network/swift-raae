@@ -36,7 +36,7 @@ extension SEALConfiguration {
 
 /// The authoring half of the engine: `EncSeg` over an immutable schedule with the
 /// discipline the spec assigns to writers built in — each index written exactly once
-/// (rewrite is the Stage-C rewriter's job, snapshot rebind included), one final
+/// (in-place rewrite of a `SEAL-RW-v1` object belongs to ``SEALRewriter``, which also rebinds the snapshot), one final
 /// segment which must be the highest index, hard usage-budget caps, and
 /// internal snapshot accounting (the raw accumulator never leaves the writer).
 ///

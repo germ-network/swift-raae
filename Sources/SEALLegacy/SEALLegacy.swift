@@ -89,7 +89,9 @@ extension SEALEnvelope {
 	/// ``parse(_:)`` that also admits version `0x01`, whose configuration then
 	/// derives keys as draft-sullivan-cfrg-raae-02 did. The version octet is not
 	/// authenticated, but it selects the key schedule, so relabelling an envelope
-	/// fails the commitment check rather than opening under the other revision.
+	/// fails the commitment check rather than opening under the other revision. A
+	/// version-1 envelope for a row other than `SEAL-simple` throws
+	/// `ScheduleError.invalidProfileTuple`.
 	public static func parseAcceptingDraft02(_ bytes: Data) throws -> SEALEnvelope {
 		try parse(bytes, acceptingDraft02: true)
 	}

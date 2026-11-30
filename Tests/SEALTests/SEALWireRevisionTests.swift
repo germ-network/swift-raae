@@ -47,6 +47,19 @@ struct SEALWireRevisionTests {
 		#expect(throws: PayloadSchedule.CommitmentError.commitmentMismatch) {
 			_ = try simple.open(old, cek: cek)
 		}
+
+		// A typed header carries its revision, so it is refused outright by the other
+		// revision's configuration rather than reaching the commitment check.
+		let currentHeader = try simple.startEncryption(cek: cek).header
+		let legacyHeader = try legacy.startEncryption(cek: cek).header
+		#expect(throws: SEALError.headerMismatch) {
+			_ = try simple.startDecryption(cek: cek, header: legacyHeader)
+		}
+		#expect(throws: SEALError.headerMismatch) {
+			_ = try legacy.startDecryption(cek: cek, header: currentHeader)
+		}
+		_ = try simple.startDecryption(cek: cek, header: currentHeader)
+		_ = try legacy.startDecryption(cek: cek, header: legacyHeader)
 	}
 
 	/// `withWireRevision(.draft02SealSimple)` throws for every configuration but the

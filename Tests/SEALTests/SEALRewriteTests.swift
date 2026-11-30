@@ -9,6 +9,48 @@ import Testing
 /// budgets continued from the persisted ``SEALUsageState``.
 @Suite("SEAL rewriter")
 struct SEALRewriteTests {
+	/// The random-nonce path over appendix D.16.1's object: resume verifies, the
+	/// rewrite round-trips under a fresh nonce, every segment of the updated set
+	/// decrypts, the old snapshot dies, and stale segment copies are rejected.
+	@Test func randomModeRewriteLifecycleOverD16Vector() throws {
+		let v = try Vectors.load("D16")
+		let config = try SEALConfiguration(
+			profile: .readWrite, aeadID: 0x0002, kdfID: 0x0001, segmentMax: 65536,
+			epochLength: 16)
+		let cek = SymmetricKey(data: Hex.decode(v["cek_hex"] as! String))
+		let header = SealedObjectHeader(
+			payloadInfo: Vectors.payloadInfo(from: v),
+			commitment: Hex.decode(
+				(v["schedule"] as! [String: Any])["commitment_hex"] as! String))
+		let segments = Vectors.sealedSegments(from: v)
+		let snapshot = Vectors.snapshot(from: v)
+		let reader = try config.startDecryption(cek: cek, header: header)
+		let originals = try segments.map { try reader.decrypt($0) }
+
+		let rewriter = try config.resumeWriting(
+			cek: cek, header: header, snapshot: snapshot, segments: segments,
+			usageState: SEALUsageState(epochCounts: [0: 2]))
+		let block = v["rewrite_segment_0"] as! [String: Any]
+		let newPlaintext = Hex.decode(block["new_plaintext_hex"] as! String)
+		let (replacement, published) = try rewriter.rewrite(
+			newPlaintext, replacing: segments[0])
+
+		// A fresh nonce gives new bytes; the replacement keeps its position and
+		// decrypts to the new plaintext, and the other segment is untouched.
+		#expect(replacement.position == segments[0].position)
+		#expect(replacement.nonce != segments[0].nonce)
+		let updated = [replacement, segments[1]]
+		#expect(try updated.map { try reader.decrypt($0) } == [newPlaintext, originals[1]])
+		try reader.verifySnapshot(published.keyedSnapshot, segments: updated)
+		#expect(throws: SEALError.snapshotMismatch) {
+			try reader.verifySnapshot(snapshot, segments: updated)
+		}
+		#expect(throws: SEALError.segmentNotInVerifiedSet(0)) {
+			_ = try rewriter.rewrite([1, 2, 3], replacing: segments[0])
+		}
+		#expect(rewriter.usageState.epochCounts[0] == 3)
+	}
+
 	@Test func resumeRefusesWriteOnceAndBadSnapshots() throws {
 		// SEAL-RO-v1: "an encryptor MUST NOT rewrite a segment once written."
 		let ro = try SEALConfiguration(profile: .readOnly, aeadID: 0x0002, kdfID: 0x0001)

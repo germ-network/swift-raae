@@ -338,7 +338,8 @@ extension SEALConfiguration {
 			salt: salt)
 		let bytes = Array(plaintext)
 		let chunk = Int(clamping: UInt64(segmentMax))
-		let segmentCount = bytes.isEmpty ? 1 : (bytes.count + chunk - 1) / chunk
+		let segmentCount =
+			bytes.isEmpty ? 1 : bytes.count / chunk + (bytes.count % chunk == 0 ? 0 : 1)
 		var object = writer.header.encoded
 		for index in 0..<segmentCount {
 			let start = index * chunk

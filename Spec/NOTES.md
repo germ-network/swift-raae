@@ -311,14 +311,11 @@ parsing in `Sources/SEAL/Envelope.swift`:
   every product `index · stride` is bounded by a byte count that already fits in
   `Int`, and `segment_max + Nt` is computed in `UInt64` and clamped. The envelope's
   `segment_max` is one of two values, so its stride is small.
-- **Gap (writer side, 32-bit only).** `seal` computes the segment count as
-  `(count + chunk − 1) / chunk`, with `chunk = Int(clamping: segment_max)`. On a 32-bit
-  platform with `segment_max = 2^31`, which the bare configuration admits, `chunk` is
-  `Int.max` and the sum traps for any non-empty payload. The input is the
-  caller's own plaintext, not untrusted bytes, and no supported platform is 32-bit,
-  but the arithmetic is not checked as §6.1 asks. The other 32-bit edge is benign: a
-  `segment_max` above `Int.max` clamps the stride, and no object that large can be
-  held in memory there.
+- **Writer side.** `seal` computes the segment count as
+  `bytes.count / chunk + (bytes.count % chunk == 0 ? 0 : 1)`, with
+  `chunk = Int(clamping: segment_max)`, so no sum can pass `Int.max` even where
+  `segment_max` clamps to it on a 32-bit platform. A `segment_max` above `Int.max`
+  only clamps the stride, and no object that large can be held in memory there.
 - **Verification work.** `open` decrypts every segment, so its work is linear in the
   supplied object. Limits on object size and on repeated presentations are the
   host's.
@@ -342,7 +339,7 @@ parsing in `Sources/SEAL/Envelope.swift`:
   recomputes the accumulator from the verified tags, preserves each segment's position
   including finality, rejects stale segment copies, and continues the budgets from the
   persisted `SEALUsageState`. It is pinned byte-exact against the D.17.1 deterministic
-  rewrite (AES-256-GCM-SIV); D.16.1's random-nonce rewrite is pinned at the core layer.
+  rewrite (AES-256-GCM-SIV); D.16.1's random-nonce rewrite is pinned at the core layer and exercised through the engine's rewriter.
   `n_seg` never changes; extend and truncate are
   not implemented. There is no mid-authoring resume: an interrupted authoring pass
   restarts under a fresh salt, which raae-04 §4.5.3.2 requires of a non-MRAE

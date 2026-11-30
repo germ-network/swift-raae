@@ -9,7 +9,7 @@ public enum SEALError: Error, Equatable {
 	case alreadyFinalized
 	/// The index was already written. The engine writes each index exactly once —
 	/// under `SEAL-RO-v1` that is the normative write-once rule; under `SEAL-RW-v1`
-	/// in-place rewrite arrives with the Stage-C rewriter, which also rebinds the
+	/// in-place rewrite belongs to ``SEALRewriter``, which also rebinds the
 	/// snapshot.
 	case duplicateSegmentIndex(UInt64)
 	/// A final segment (`is_final = 1`) was already written at `existing`.

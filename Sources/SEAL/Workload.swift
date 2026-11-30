@@ -30,8 +30,9 @@ struct WorkloadMeter {
 	/// - Throws: ``SEALError/workloadBudgetExceeded``.
 	func check(adding blocks: UInt64, at index: UInt64) throws -> UInt64 {
 		let (total, totalOverflow) = totalBlocks.addingReportingOverflow(blocks)
-		let (pair, pairOverflow) = (pairBlocks[index] ?? 0).addingReportingOverflow(blocks)
-		guard !totalOverflow, !pairOverflow else { throw SEALError.workloadBudgetExceeded }
+		guard !totalOverflow else { throw SEALError.workloadBudgetExceeded }
+		// A pair total never exceeds the object total, so this cannot overflow.
+		let pair = (pairBlocks[index] ?? 0) + blocks
 		let product = UInt128(total) * UInt128(max(peakPairBlocks, pair))
 		guard product <= limit else { throw SEALError.workloadBudgetExceeded }
 		return pair

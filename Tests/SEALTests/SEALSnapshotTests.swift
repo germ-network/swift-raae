@@ -105,6 +105,17 @@ struct SEALSnapshotTests {
 			segments: segments,
 			usageState: SEALUsageState(epochCounts: [0: 1, 1: 1]))
 
+		// An identical rewrite is deterministic here: it reproduces the segment and
+		// leaves the published state as it was.
+		let reader = try config.startDecryption(cek: cek, header: header)
+		let (same, sameState) = try rewriter.rewrite(
+			try reader.decrypt(segments[0]), replacing: segments[0])
+		#expect(same == segments[0])
+		#expect(sameState.keyedSnapshot == Vectors.snapshot(from: v))
+		#expect(
+			Hex.encode(sameState.wrappedAccumulator)
+				== (v["snapshot"] as! [String: Any])["wrapped_acc_hex"] as? String)
+
 		let (replacement, snapshot) = try rewriter.rewrite(
 			Hex.decode(rewriteBlock["new_plaintext_hex"] as! String),
 			replacing: segments[0])
