@@ -7,8 +7,8 @@ public enum SuiteRegistry {
 	/// Resolve an AEAD by `aead_id`, or `nil` if unsupported in this build.
 	public static func aead(id: UInt16) -> AEAD? {
 		switch id {
-		case 0x0001: AES128GCM()
-		case 0x0002: AES256GCM()
+		case 0x0001: AESGCM(id: 0x0001, keyLength: 16)
+		case 0x0002: AESGCM(id: 0x0002, keyLength: 32)
 		case 0x001D: ChaCha20Poly1305()
 		case 0x001F: AES256GCMSIV()
 		default: nil
