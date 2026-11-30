@@ -74,8 +74,8 @@ struct SEALWorkloadTests {
 		// One-octet segments account 2 blocks. At A = 119 the limit is floor(2^9/102) = 5:
 		// one segment gives 2 * 2 = 4, two give 4 * 2 = 8.
 		let cek = SEALConfiguration.generateCEK()
-		let writer = try SEALConfiguration.startEncryptionForTesting(
-			configuration: siv, cek: cek, advantageLog2: 119)
+		let writer = try SEALWriter(
+			configuration: siv, cek: cek, globalAssociatedData: [], advantageLog2: 119)
 		_ = try writer.encrypt([1], at: SegmentPosition(index: 0, isFinal: false))
 		for _ in 0..<2 {
 			// Refused, and not recorded: the index stays free rather than "written".
@@ -90,15 +90,15 @@ struct SEALWorkloadTests {
 
 		// The rewriter. At A = 117 the limit is floor(2^11/102) = 20: the object's first
 		// write gives 2 * 2, the first rewrite 4 * 4 = 16, the second 6 * 6 = 36.
-		let author = try SEALConfiguration.startEncryptionForTesting(
-			configuration: siv, cek: cek, advantageLog2: 117)
+		let author = try SEALWriter(
+			configuration: siv, cek: cek, globalAssociatedData: [], advantageLog2: 117)
 		let segment = try author.encrypt([1], at: SegmentPosition(index: 0, isFinal: true))
 		let object = try author.finalize()
 		#expect(object.usageState.pairBlocks == [0: 2])
-		let rewriter = try SEALConfiguration.resumeWritingForTesting(
+		let rewriter = try SEALRewriter(
 			configuration: siv, cek: cek, header: object.header,
 			snapshot: object.snapshot!.keyedSnapshot, segments: [segment],
-			usageState: object.usageState, advantageLog2: 117)
+			usageState: object.usageState, globalAssociatedData: [], advantageLog2: 117)
 		let (replacement, _) = try rewriter.rewrite([2], replacing: segment)
 		#expect(rewriter.usageState.pairBlocks == [0: 4])
 		let before = rewriter.usageState
@@ -108,11 +108,11 @@ struct SEALWorkloadTests {
 		#expect(rewriter.usageState == before)
 
 		// Counter overflow counts as exceeded.
-		let saturated = try SEALConfiguration.resumeWritingForTesting(
+		let saturated = try SEALRewriter(
 			configuration: siv, cek: cek, header: object.header,
 			snapshot: object.snapshot!.keyedSnapshot, segments: [segment],
 			usageState: SEALUsageState(pairBlocks: [0: UInt64.max - 1]),
-			advantageLog2: 1)
+			globalAssociatedData: [], advantageLog2: 1)
 		#expect(throws: SEALError.workloadBudgetExceeded) {
 			_ = try saturated.rewrite([2], replacing: segment)
 		}
@@ -123,18 +123,17 @@ struct SEALWorkloadTests {
 	/// uninterrupted one would.
 	@Test func workloadSurvivesResume() throws {
 		let cek = SEALConfiguration.generateCEK()
-		let author = try SEALConfiguration.startEncryptionForTesting(
-			configuration: siv, cek: cek, advantageLog2: 117)
+		let author = try SEALWriter(
+			configuration: siv, cek: cek, globalAssociatedData: [], advantageLog2: 117)
 		let segment = try author.encrypt([1], at: SegmentPosition(index: 0, isFinal: true))
 		let object = try author.finalize()
 		func resume(
 			_ segment: SealedSegment, _ snapshot: SEALSnapshot, _ state: SEALUsageState
 		) throws -> SEALRewriter {
-			try SEALConfiguration.resumeWritingForTesting(
+			try SEALRewriter(
 				configuration: siv, cek: cek, header: object.header,
 				snapshot: snapshot.keyedSnapshot, segments: [segment],
-				usageState: state,
-				advantageLog2: 117)
+				usageState: state, globalAssociatedData: [], advantageLog2: 117)
 		}
 		let first = try resume(segment, object.snapshot!, object.usageState)
 		let (replacement, snapshot) = try first.rewrite([2], replacing: segment)
@@ -155,15 +154,15 @@ struct SEALWorkloadTests {
 	@Test func workloadUsesThePeakPairAndAdmitsTheLimit() throws {
 		let cek = SEALConfiguration.generateCEK()
 		// A = 116: limit floor(2^12/102) = 40. A 49-octet segment accounts 5 blocks.
-		let writer = try SEALConfiguration.startEncryptionForTesting(
-			configuration: siv, cek: cek, advantageLog2: 116)
+		let writer = try SEALWriter(
+			configuration: siv, cek: cek, globalAssociatedData: [], advantageLog2: 116)
 		let heavy = try writer.encrypt(
 			[UInt8](repeating: 1, count: 49),
 			at: SegmentPosition(index: 0, isFinal: false))
 		// L = 7, B = 5: 35 <= 40. A third segment would give 9 * 5 = 45.
 		let light = try writer.encrypt([1], at: SegmentPosition(index: 1, isFinal: true))
-		let peakWriter = try SEALConfiguration.startEncryptionForTesting(
-			configuration: siv, cek: cek, advantageLog2: 116)
+		let peakWriter = try SEALWriter(
+			configuration: siv, cek: cek, globalAssociatedData: [], advantageLog2: 116)
 		_ = try peakWriter.encrypt(
 			[UInt8](repeating: 1, count: 49),
 			at: SegmentPosition(index: 0, isFinal: false))
@@ -175,18 +174,18 @@ struct SEALWorkloadTests {
 		// A resumed rewriter keeps the peak: rewriting the light segment gives L = 9,
 		// B = max(5, 4) = 5, so 45 > 40.
 		let object = try writer.finalize()
-		let rewriter = try SEALConfiguration.resumeWritingForTesting(
+		let rewriter = try SEALRewriter(
 			configuration: siv, cek: cek, header: object.header,
 			snapshot: object.snapshot!.keyedSnapshot, segments: [heavy, light],
-			usageState: object.usageState, advantageLog2: 116)
+			usageState: object.usageState, globalAssociatedData: [], advantageLog2: 116)
 		#expect(throws: SEALError.workloadBudgetExceeded) {
 			_ = try rewriter.rewrite([2], replacing: light)
 		}
 
 		// A = 119: limit 5. Empty segments account one block each, so L = n and B = 1:
 		// five are admitted, the sixth is refused.
-		let exact = try SEALConfiguration.startEncryptionForTesting(
-			configuration: siv, cek: cek, advantageLog2: 119)
+		let exact = try SEALWriter(
+			configuration: siv, cek: cek, globalAssociatedData: [], advantageLog2: 119)
 		for index in 0..<5 {
 			_ = try exact.encrypt(
 				[], at: SegmentPosition(index: UInt64(index), isFinal: false))
@@ -200,8 +199,8 @@ struct SEALWorkloadTests {
 	/// encrypts, so a duplicate index or a call after `finalize` costs no budget.
 	@Test func refusedWritesAreNotCounted() throws {
 		let cek = SEALConfiguration.generateCEK()
-		let writer = try SEALConfiguration.startEncryptionForTesting(
-			configuration: siv, cek: cek, advantageLog2: 100)
+		let writer = try SEALWriter(
+			configuration: siv, cek: cek, globalAssociatedData: [], advantageLog2: 100)
 		_ = try writer.encrypt([1], at: SegmentPosition(index: 0, isFinal: true))
 		#expect(throws: SEALError.duplicateSegmentIndex(0)) {
 			_ = try writer.encrypt([1], at: SegmentPosition(index: 0, isFinal: false))
@@ -221,15 +220,16 @@ struct SEALWorkloadTests {
 	/// counts its encoded segment AAD and commits nothing when the encryption fails.
 	@Test func rewriteSaturatesCountsAADAndCommitsOnSuccess() throws {
 		let cek = SEALConfiguration.generateCEK()
-		let author = try SEALConfiguration.startEncryptionForTesting(
-			configuration: siv, cek: cek, advantageLog2: 100)
+		let author = try SEALWriter(
+			configuration: siv, cek: cek, globalAssociatedData: [], advantageLog2: 100)
 		let segment = try author.encrypt([1], at: SegmentPosition(index: 0, isFinal: true))
 		let object = try author.finalize()
 		func resume(_ state: SEALUsageState, _ advantage: Int) throws -> SEALRewriter {
-			try SEALConfiguration.resumeWritingForTesting(
+			try SEALRewriter(
 				configuration: siv, cek: cek, header: object.header,
 				snapshot: object.snapshot!.keyedSnapshot, segments: [segment],
-				usageState: state, advantageLog2: advantage)
+				usageState: state, globalAssociatedData: [],
+				advantageLog2: advantage)
 		}
 
 		// Two entries of 2^63 sum to 2^64: the next encryption is refused, not wrapped.

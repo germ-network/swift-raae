@@ -21,17 +21,6 @@ extension SEALConfiguration {
 			configuration: self, cek: cek, globalAssociatedData: globalAssociatedData,
 			advantageLog2: 32)
 	}
-
-	/// Test seam: a writer with a non-default advantage target
-	/// (larger values shrink the budgets so tests can reach them). The public path
-	/// always uses the draft's `2^-32`.
-	static func startEncryptionForTesting(
-		configuration: SEALConfiguration, cek: SymmetricKey, advantageLog2: Int
-	) throws -> SEALWriter {
-		try SEALWriter(
-			configuration: configuration, cek: cek, globalAssociatedData: [],
-			advantageLog2: advantageLog2)
-	}
 }
 
 /// The authoring half of the engine: `EncSeg` over an immutable schedule with the
