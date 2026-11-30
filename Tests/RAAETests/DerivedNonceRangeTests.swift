@@ -1,6 +1,7 @@
 import Crypto
 import RAAE
 import SecretBytes
+import TestSupport
 import Testing
 
 /// Derived-nonce index range (raae-04 §4.5.3.2): `(i<<1)|is_final` must fit the 64-bit value

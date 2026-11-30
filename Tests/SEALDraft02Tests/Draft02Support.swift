@@ -1,19 +1,6 @@
 import Crypto
 import Foundation
-
-enum Hex {
-	static func decode(_ string: String) -> [UInt8] {
-		func nibble(_ c: UInt8) -> UInt8 { c <= 0x39 ? c - 0x30 : c - 0x61 + 10 }
-		let digits = Array(string.utf8)
-		return stride(from: 0, to: digits.count, by: 2).map {
-			nibble(digits[$0]) << 4 | nibble(digits[$0 + 1])
-		}
-	}
-
-	static func encode(_ bytes: [UInt8]) -> String {
-		bytes.map { String(format: "%02x", $0) }.joined()
-	}
-}
+import TestSupport
 
 /// A golden object the shipped code produced, with everything needed to reproduce it.
 struct Golden {

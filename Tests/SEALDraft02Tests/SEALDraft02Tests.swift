@@ -2,6 +2,7 @@ import Crypto
 import Foundation
 import RAAE
 import SEALDraft02
+import TestSupport
 import Testing
 
 @testable import SEAL

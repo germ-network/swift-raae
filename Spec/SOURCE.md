@@ -90,9 +90,8 @@ To reproduce the vendored files:
 python3 -I Spec/tools/extract_d.py Spec/tools Spec/draft-sullivan-seal-concrete-01.txt <outdir>
 ```
 
-The output is byte-identical to `Tests/RAAETests/Vectors/D*.json`.
-`Tests/SEALTests/Vectors` holds byte copies of the files the engine tests use, guarded
-by `VectorSyncTests`. `python3 -I Spec/tools/kdfcheck.py` alone prints the
+The output is byte-identical to `Tests/TestSupport/Vectors/D*.json`, which every test
+target reads through the internal `TestSupport` target. `python3 -I Spec/tools/kdfcheck.py` alone prints the
 `SEAL-simple` schedule under both the draft-02 and raae-04 encodings.
 
 The legacy path is pinned separately: `F23.json` is draft-02's Appendix F.23

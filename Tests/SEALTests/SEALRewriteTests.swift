@@ -1,5 +1,6 @@
 import Crypto
 import RAAE
+import TestSupport
 import Testing
 
 @testable import SEAL

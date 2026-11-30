@@ -1,6 +1,7 @@
 import Crypto
 import Foundation
 import SecretBytes
+import TestSupport
 import Testing
 
 @testable import RAAE

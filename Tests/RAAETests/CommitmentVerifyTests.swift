@@ -1,6 +1,7 @@
 import Crypto
 import Foundation
 import RAAE
+import TestSupport
 import Testing
 
 /// M2 — verify-before-decrypt as the default safe path (raae-04 §4.6, §4.9.1.2).

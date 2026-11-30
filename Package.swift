@@ -54,23 +54,29 @@ let package = Package(
 				.product(name: "Crypto", package: "swift-crypto"),
 			]
 		),
-		.testTarget(
-			name: "RAAETests",
-			dependencies: ["RAAE"],
+		// Hex and the Appendix D vectors, shared by every test target. Not a product.
+		.target(
+			name: "TestSupport",
+			dependencies: [
+				"RAAE",
+				.product(name: "Crypto", package: "swift-crypto"),
+			],
+			path: "Tests/TestSupport",
 			resources: [
 				.copy("Vectors")
 			]
+		),
+		.testTarget(
+			name: "RAAETests",
+			dependencies: ["RAAE", "TestSupport"]
 		),
 		.testTarget(
 			name: "SEALTests",
-			dependencies: ["SEAL"],
-			resources: [
-				.copy("Vectors")
-			]
+			dependencies: ["SEAL", "TestSupport"]
 		),
 		.testTarget(
 			name: "SEALDraft02Tests",
-			dependencies: ["SEALDraft02", "SEAL", "RAAE"],
+			dependencies: ["SEALDraft02", "SEAL", "RAAE", "TestSupport"],
 			resources: [
 				.copy("Vectors")
 			]

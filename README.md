@@ -189,7 +189,7 @@ the append-only profile and the aligned, split and append-log layouts are not
 implemented.
 
 Every cryptographic stage is validated **byte-exact** against seal-concrete-01's
-Appendix D test vectors (vendored under `Tests/RAAETests/Vectors/`): D.1, D.5, D.9,
+Appendix D test vectors (vendored under `Tests/TestSupport/Vectors/`): D.1, D.5, D.9,
 D.16.1, D.17.1 and the D.23 `SEAL-simple` end-to-end KAT. The draft's own vector
 file is not published, so these are transcribed from the text and cross-checked by
 `Spec/tools/` (see [`Spec/SOURCE.md`](Spec/SOURCE.md)). The draft-02 F.23 vector and

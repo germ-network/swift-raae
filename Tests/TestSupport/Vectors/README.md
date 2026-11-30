@@ -11,6 +11,6 @@ JSON corpus is not available, so values the text does not print (`wrapped_acc`,
 F.23, the `SEAL-simple` object shipped clients produced. It pins the legacy key
 schedule (its `payload_info` has no `segment_commitment`).
 
-`Tests/SEALTests/Vectors` carries byte copies of `D16`, `D17`, `D23` and `F23`
-(SwiftPM resources cannot be shared across test targets); `VectorSyncTests` fails if
-they drift.
+These files are resources of the internal `TestSupport` target (not a product), which
+every test target depends on, so each vector exists once. `Tests/SEALDraft02Tests/Vectors`
+holds the two draft-02 golden objects, which only that target reads.
