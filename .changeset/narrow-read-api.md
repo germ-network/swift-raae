@@ -16,7 +16,7 @@ These symbols are now `package`-scoped and no longer visible to dependents:
   `segmentIndex(containingPlaintextOffset:)` and `baseOffset`
 
 **Migration.** Read part of an object with
-`SEALConfiguration.startDecryption(cek:headerBlock:)`, `SEALReader.decrypt(block:at:)`
+`SEALConfiguration.startDecryption(cek:headerBlock:globalAssociatedData:)`, `SEALReader.decrypt(block:at:)`
 and `linearGeometry(objectByteCount:)` (`byteRange(ofSegment:)`, `position(ofSegment:)`,
 `blockStride`); derive a plaintext offset's segment as `offset / segmentMax`. For an
 envelope, write `envelopePrefix` followed by the sealed object, and read it with

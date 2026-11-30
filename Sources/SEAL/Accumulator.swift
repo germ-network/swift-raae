@@ -8,7 +8,7 @@ import SecretBytes
 /// The accumulator is secret while it is unwrapped — the published mask is derived
 /// from `snap_key`, so `acc` alone must never leave the writer/rewriter. The gated
 /// path writes the result straight into its final zeroizing allocation; the fallback
-/// XORs in a transient `[UInt8]` (what the pre-5.0 code did) but still hands the
+/// XORs in a transient `[UInt8]` but still hands the
 /// long-lived copy to `SecretBytes`.
 func xorIntoSecret(_ secret: SecretBytes, _ delta: [UInt8]) -> SecretBytes {
 	precondition(delta.count == secret.byteCount, "accumulator XOR width mismatch")

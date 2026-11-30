@@ -76,8 +76,8 @@ public struct PayloadSchedule {
 		/// Commitment length exceeded what the KDF can emit / the framing can encode
 		/// (`min(255·Nh, 0xFFFE)`). Rejected up front so an over-long (e.g. attacker-supplied)
 		/// `publishedCommitment` cannot trap in `Bytes.uint16` / HKDF `expand` before the
-		/// §4.6 verification runs. A commitment never needs to exceed `Nh`: beyond that it
-		/// only truncates one KDF block, with no security benefit.
+		/// §4.6 verification runs. A commitment never needs to exceed `Nh`; a longer one adds
+		/// no security.
 		case commitmentTooLong(Int)
 		/// CEK was not exactly `cekLength` (32) octets.
 		case invalidCEKLength(Int)

@@ -46,7 +46,7 @@ public protocol KeyDerivation: Sendable {
 	/// - Note: `ikm` arrives as a `SymmetricKey`, and the framing tail
 	///   (`uint16(len) || ikm`) is written straight into zeroizing storage on platforms
 	///   with the span surface; below that it is built in a transient `[UInt8]` buffer,
-	///   which Swift cannot scrub — the pre-5.0 behaviour. Either way the *long-lived*
+	///   which Swift cannot scrub — the heap-path behaviour. Either way the *long-lived*
 	///   secret stays in zeroizing storage.
 	func deriveKey(
 		protocolID: [UInt8],
@@ -156,7 +156,7 @@ struct HKDFKeyDerivation<H: HashFunction>: KeyDerivation {
 		return heapExtractInput(prefix: prefix, ikm: ikm)
 	}
 
-	/// Fallback: the pre-5.0 framing, materializing `frame(ikm)` in a transient
+	/// Fallback: the heap framing, materializing `frame(ikm)` in a transient
 	/// `[UInt8]` that Swift cannot scrub. `Framing.frame` (not a bare `uint16` prefix)
 	/// so an over-large ikm still takes the `LH` escape the spec prescribes rather
 	/// than trapping in `Bytes.uint16`.

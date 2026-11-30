@@ -106,10 +106,23 @@ struct AEADTests {
 	func wrongKeySizeThrows(_ named: (String, any AEAD)) {
 		let aead = named.1
 		let nonce = [UInt8](repeating: 0x09, count: aead.nonceLength)
-		#expect(throws: AEADError.self) {
-			try aead.seal(
-				key: SymmetricKey(data: [0x01]), nonce: nonce, aad: [],
-				plaintext: [1])
+		let key = SymmetricKey(data: [0x01])
+		let expected = AEADError.invalidParameters(
+			"key must be \(aead.keyLength) octets, got 1")
+		#expect(throws: expected) {
+			try aead.seal(key: key, nonce: nonce, aad: [], plaintext: [1])
 		}
+		#expect(throws: expected) {
+			try aead.open(
+				key: key, nonce: nonce, aad: [],
+				ciphertext: [UInt8](repeating: 0, count: aead.tagLength + 1))
+		}
+	}
+
+	@Test func randomBytesHasRequestedCountAndFreshDraws() {
+		for count in [0, 1, 12, 32] {
+			#expect(randomBytes(count: count).count == count)
+		}
+		#expect(randomBytes(count: 32) != randomBytes(count: 32))
 	}
 }
