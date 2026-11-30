@@ -1,7 +1,7 @@
 /// Which draft revision's key schedule an object is derived under.
 ///
 /// The public surface of this package implements draft-sullivan-cfrg-raae-04 and
-/// draft-sullivan-seal-concrete-01 only. `draft02SealSimple` exists so the `SEALLegacy`
+/// draft-sullivan-seal-concrete-01 only. `draft02SealSimple` exists so the `SEALDraft02`
 /// product can keep reading and writing objects that shipped clients produced under
 /// draft-sullivan-cfrg-raae-02: there `payload_info` has no `segment_commitment`
 /// element, and nothing else in the `SEAL-simple` derivation differs. After `snap_id`
@@ -10,7 +10,7 @@
 /// both.
 ///
 /// Package-scoped so that no public API offers the legacy derivation outside the
-/// `SEALLegacy` product.
+/// `SEALDraft02` product.
 package enum WireRevision: Equatable, Sendable {
 	/// draft-sullivan-cfrg-raae-04 / draft-sullivan-seal-concrete-01.
 	case current

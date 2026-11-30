@@ -16,7 +16,7 @@ let package = Package(
 		// The high-level engine (recommended): spec-shaped lifecycle API over the core.
 		.library(name: "SEAL", targets: ["SEAL"]),
 		// Reads and writes the SEAL-simple format shipped under draft-02.
-		.library(name: "SEALLegacy", targets: ["SEALLegacy"]),
+		.library(name: "SEALDraft02", targets: ["SEALDraft02"]),
 	],
 	dependencies: [
 		// 5.0 introduces the span-based KDF/AEAD surface (SE-0447 family) the
@@ -47,7 +47,7 @@ let package = Package(
 			]
 		),
 		.target(
-			name: "SEALLegacy",
+			name: "SEALDraft02",
 			dependencies: [
 				"SEAL",
 				"RAAE",
@@ -69,8 +69,8 @@ let package = Package(
 			]
 		),
 		.testTarget(
-			name: "SEALLegacyTests",
-			dependencies: ["SEALLegacy", "SEAL", "RAAE"],
+			name: "SEALDraft02Tests",
+			dependencies: ["SEALDraft02", "SEAL", "RAAE"],
 			resources: [
 				.copy("Vectors")
 			]

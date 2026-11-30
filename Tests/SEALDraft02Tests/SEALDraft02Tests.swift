@@ -1,16 +1,16 @@
 import Crypto
 import Foundation
 import RAAE
-import SEALLegacy
+import SEALDraft02
 import Testing
 
 @testable import SEAL
 
-/// `SEALLegacy` reads and writes the `SEAL-simple` objects shipped clients wrote:
+/// `SEALDraft02` reads and writes the `SEAL-simple` objects shipped clients wrote:
 /// ChaCha20-Poly1305 attachments without a prefix, and AES-256-GCM at-rest blobs in
 /// version-1 envelopes.
-@Suite("SEALLegacy shipped format")
-struct SEALLegacyFormatTests {
+@Suite("SEALDraft02 shipped format")
+struct SEALDraft02FormatTests {
 	/// `draft02Simple` opens each shipped golden object; the AES-256-GCM one also
 	/// opens through its envelope.
 	@Test(arguments: ["Draft02GoldenChaCha20Poly1305", "Draft02GoldenAES256GCM"])
@@ -109,8 +109,8 @@ struct SEALLegacyFormatTests {
 
 /// The accepting openers read either revision of a prefix-less `SEAL-simple` object,
 /// falling back only on a commitment mismatch.
-@Suite("SEALLegacy accepting openers")
-struct SEALLegacyAcceptingOpenerTests {
+@Suite("SEALDraft02 accepting openers")
+struct SEALDraft02AcceptingOpenerTests {
 	func receiver(_ golden: Golden) throws -> SEALConfiguration {
 		try SEALConfiguration(scheme: .simple, aeadID: golden.aeadID, kdfID: golden.kdfID)
 	}

@@ -161,7 +161,7 @@ public struct SEALConfiguration: Sendable {
 	let aead: AEAD
 	let kdf: KeyDerivation
 	/// Stamped into every ``payloadInfo(salt:)``, so objects and envelopes this
-	/// configuration reads or writes follow it. Only `SEALLegacy` sets anything but
+	/// configuration reads or writes follow it. Only `SEALDraft02` sets anything but
 	/// `.current`.
 	package private(set) var wireRevision: WireRevision = .current
 

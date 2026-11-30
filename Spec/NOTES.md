@@ -3,7 +3,7 @@
 Transcribed from the vendored texts (see `SOURCE.md`): **raae-04** is
 draft-sullivan-cfrg-raae-04 and **c-01** is draft-sullivan-seal-concrete-01. Every
 section and table number below names its draft. draft-02 appears only where the
-`SEALLegacy` path depends on it. **The vendored texts are the authority for the code;
+`SEALDraft02` path depends on it. **The vendored texts are the authority for the code;
 these notes are a reading aid**, and a disagreement between the two is a defect in the
 notes.
 

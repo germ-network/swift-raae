@@ -18,9 +18,9 @@ companion Internet-Drafts (individual drafts, Informational, not CFRG-adopted):
   serialization layouts (§4), the masked multiset hash (§5.1), the named
   instantiations (§7, Table 10) and the test vectors (Appendix D).
 - **Legacy authority:** draft-02 is vendored only as the authority for the
-  `SEALLegacy` product, which reads and writes the `SEAL-simple` objects earlier
+  `SEALDraft02` product, which reads and writes the `SEAL-simple` objects earlier
   releases shipped. A draft-02 citation is correct only on that path
-  (`Sources/RAAE/WireRevision.swift`, `Sources/SEALLegacy`, and the draft-02 tests).
+  (`Sources/RAAE/WireRevision.swift`, `Sources/SEALDraft02`, and the draft-02 tests).
 - The dates are the ones in each text's header, and `RAAE.targetedDraft` names both
   targets. The texts are vendored unedited; correct a transcription error by
   re-vendoring, never by editing them.
@@ -96,7 +96,7 @@ by `VectorSyncTests`. `python3 -I Spec/tools/kdfcheck.py` alone prints the
 `SEAL-simple` schedule under both the draft-02 and raae-04 encodings.
 
 The legacy path is pinned separately: `F23.json` is draft-02's Appendix F.23
-`SEAL-simple` vector, and `Tests/SEALLegacyTests/Vectors` holds two golden objects
+`SEAL-simple` vector, and `Tests/SEALDraft02Tests/Vectors` holds two golden objects
 produced by the shipped release, one per shipped cipher suite (AES-256-GCM in a
 version-1 envelope, ChaCha20-Poly1305 bare), whose commitments re-derive with
 `kdfcheck.py` under the draft-02 encoding.

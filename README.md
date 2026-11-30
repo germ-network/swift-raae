@@ -14,7 +14,7 @@ repository name the draft they cite.
 > seal-concrete-01's Appendix D vectors. What is *not* settled is the target: both are
 > individual Internet-Drafts (Informational, not CFRG-adopted) and are expected to
 > change, so **stored bytes are not stable across draft revisions**. The move from
-> draft-02 to raae-04 changed every derived key; the `SEALLegacy` product keeps the
+> draft-02 to raae-04 changed every derived key; the `SEALDraft02` product keeps the
 > shipped draft-02 `SEAL-simple` format readable. See [`Spec/SOURCE.md`](Spec/SOURCE.md)
 > for the pinned revisions and the resync procedure.
 
@@ -52,7 +52,7 @@ Three products ship from this package:
 - **`SEAL`** — the high-level engine most consumers want.
 - **`RAAE`** — the granular byte-exact core it is built on, for implementers and
   vector tooling.
-- **`SEALLegacy`** — reads and writes the `SEAL-simple` objects and version-1
+- **`SEALDraft02`** — reads and writes the `SEAL-simple` objects and version-1
   envelopes that earlier releases (draft-02) produced, so a host can keep reading what
   it already stored while it moves to the current format.
 
@@ -135,11 +135,11 @@ draft-02 version `0x01`.
 
 Earlier releases implemented draft-02, whose `payload_info` lacks raae-04's
 `segment_commitment` element, so every key they derived differs from today's.
-`SEALLegacy` covers the `SEAL-simple` format they shipped:
+`SEALDraft02` covers the `SEAL-simple` format they shipped:
 
 ```swift
 import SEAL
-import SEALLegacy
+import SEALDraft02
 
 // A bare object of unknown revision: tries raae-04, and on a commitment mismatch
 // retries under draft-02. Any other failure is reported as is.
@@ -178,7 +178,7 @@ swift test
 | SEAL C | RW rewriter (RewriteSeg + snapshot rebind, D.17.1-pinned); seal-concrete-01 §7 scheme presets | ✅ |
 | SEAL D3 | Immutable linear container (seal-concrete-01 §4.5), D.23-pinned; `SEAL-simple` claimable | ✅ |
 | — | `SEALEnvelope`: self-describing suite prefix over the container | ✅ |
-| — | raae-04 / seal-concrete-01 resync; derived-nonce MRAE object workload; `SEALLegacy` | ✅ |
+| — | raae-04 / seal-concrete-01 resync; derived-nonce MRAE object workload; `SEALDraft02` | ✅ |
 | SEAL D1/D2/D4–D6 | Hedged + plaintext-bound nonces, extend/truncate, digest overloads | planned |
 
 Suite coverage: **AEAD** AES-128/256-GCM, ChaCha20-Poly1305, AES-256-GCM-SIV; **KDF**
@@ -193,7 +193,7 @@ Appendix D test vectors (vendored under `Tests/RAAETests/Vectors/`): D.1, D.5, D
 D.16.1, D.17.1 and the D.23 `SEAL-simple` end-to-end KAT. The draft's own vector
 file is not published, so these are transcribed from the text and cross-checked by
 `Spec/tools/` (see [`Spec/SOURCE.md`](Spec/SOURCE.md)). The draft-02 F.23 vector and
-two golden objects from the shipped format pin `SEALLegacy`.
+two golden objects from the shipped format pin `SEALDraft02`.
 
 ## Contributing and Collaboration
 

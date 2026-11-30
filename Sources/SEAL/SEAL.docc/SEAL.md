@@ -98,9 +98,9 @@ The engine authenticates what it is given; a few properties only the host can su
   object in an envelope, which prefixes it with the parameters and leaves the
   seal-concrete-01 §4.5 bytes untouched. Envelopes this version writes carry version
   `0x02`, and ``SEALEnvelope/parse(_:)`` rejects version `0x01`.
-- **Read objects written under draft-02 through `SEALLegacy`.** This version derives
+- **Read objects written under draft-02 through `SEALDraft02`.** This version derives
   every key differently from earlier releases. `SEAL-simple` objects they wrote open
-  only through the `SEALLegacy` product, which reads and writes that shipped format;
+  only through the `SEALDraft02` product, which reads and writes that shipped format;
   other objects they wrote cannot be read.
 
 ## Topics
