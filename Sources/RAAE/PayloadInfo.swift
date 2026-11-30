@@ -26,6 +26,11 @@ public struct PayloadInfo: Equatable, Sendable {
 	/// entire key schedule, making segments (or whole objects) mutually substitutable
 	/// with valid commitments and snapshots. Generate fresh random octets per object.
 	public var salt: [UInt8]
+	/// Selects the `payload_info` encoding. Always `.current` through the public
+	/// initializer. Under `.current` the element list carries `segment_commitment`
+	/// as the constant `0x00`: setting it needs a strict snapshot authenticator,
+	/// and none is implemented here.
+	package var wireRevision: WireRevision = .current
 
 	public init(
 		aeadID: UInt16,

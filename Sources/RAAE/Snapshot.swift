@@ -87,6 +87,22 @@ public struct MaskedMultisetHash {
 		return xor(accumulator, pad) + tag
 	}
 
+	/// The keyed snapshot: `KDF(protocol_id, "snap_acc", [snap_key],
+	/// [uint64(n_seg), acc], Nh)`. Takes the raw accumulator, which the spec forbids
+	/// surfacing, so it stays inside the package.
+	package func keyedSnapshot(segmentCount: UInt64, accumulator: [UInt8]) -> [UInt8] {
+		preconditionFailure("unimplemented")
+	}
+
+	/// The state a writer publishes for the current set: the keyed snapshot, and
+	/// `wrapped_acc = acc XOR acc_mask(n_seg, keyedSnapshot)`, which a layout stores
+	/// as this authenticator's aux region.
+	package func publishedState(segmentCount: UInt64, accumulator: [UInt8])
+		-> (keyedSnapshot: [UInt8], wrappedAccumulator: [UInt8])
+	{
+		preconditionFailure("unimplemented")
+	}
+
 	/// O(1) rewrite update: remove the old contribution and add the new one (§4.7.4).
 	/// The segment count is unchanged. Operates on (and returns) the raw accumulator —
 	/// see the publication note on ``accumulator(segments:)``.

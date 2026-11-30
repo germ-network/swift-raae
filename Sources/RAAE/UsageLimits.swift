@@ -23,6 +23,23 @@ public struct UsageBudget: Equatable, Sendable {
 	/// epoch-key-collision floor, §5.9.6); `nil` for ≥ 256-bit keys. Advisory ceiling on
 	/// object size, not a per-encryption budget.
 	public let maxEpochKeysLog2: Int?
+	/// Derived-nonce MRAE only: the object-scoped data-volume limit on
+	/// `L_obj * B_obj`, from `C * L_obj * B_obj <= 2^(128 - A)` with `C = 102` for
+	/// AES-GCM-SIV and `A` the advantage target (raae-04 §5.8.7.4: "freezes the
+	/// object before the term exceeds 2^96, the term at 2^-32"). `nil` for every
+	/// other suite and mode.
+	public let workloadLimit: UInt128?
+
+	/// Accounted blocks of one segment encryption, for the derived-nonce MRAE
+	/// workload: `ceil(|M|/16) + ceil(|segment_aad|/16) + 1`, counting the
+	/// plaintext, the encoded segment AAD actually handed to the AEAD (not the
+	/// caller's `A_i`), and the length block. This formula is this package's
+	/// conservative reading; the draft defers block accounting to its cited analysis.
+	public static func accountedBlocks(plaintextByteCount: Int, segmentAADByteCount: Int)
+		-> UInt64
+	{
+		preconditionFailure("unimplemented")
+	}
 }
 
 extension PayloadSchedule {
@@ -39,7 +56,7 @@ extension PayloadSchedule {
 			let perEpoch = max(0, (8 * nn + 1 - advantageLog2) / 2)
 			return UsageBudget(
 				perEpochKeyLog2: perEpoch, perSegmentLog2: nil,
-				maxEpochKeysLog2: maxEpochKeys)
+				maxEpochKeysLog2: maxEpochKeys, workloadLimit: nil)
 		case .derived:
 			guard aead.isMRAE else {
 				// §4.5.3.2: a non-MRAE AEAD in derived mode is only constructible under
@@ -50,7 +67,7 @@ extension PayloadSchedule {
 				return UsageBudget(
 					perEpochKeyLog2: Int(payloadInfo.epochLength),
 					perSegmentLog2: 0,
-					maxEpochKeysLog2: maxEpochKeys)
+					maxEpochKeysLog2: maxEpochKeys, workloadLimit: nil)
 			}
 			// §5.9.7.4: 128-bit synthetic-IV birthday over distinct nonces per epoch key,
 			// and a hot-segment data-volume cap reduced by the per-segment block count L.
@@ -62,7 +79,7 @@ extension PayloadSchedule {
 			return UsageBudget(
 				perEpochKeyLog2: birthdayLog2,
 				perSegmentLog2: max(0, birthdayLog2 - log2L),
-				maxEpochKeysLog2: maxEpochKeys)
+				maxEpochKeysLog2: maxEpochKeys, workloadLimit: nil)
 		}
 	}
 }

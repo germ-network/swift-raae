@@ -276,6 +276,23 @@ extension SEALEnvelope {
 	}
 }
 
+// MARK: - Revisions
+
+extension SEALEnvelope {
+	/// The version octet an envelope written under `revision` carries: `0x02` for
+	/// `.current`, `0x01` (frozen) for `.draft02SealSimple`.
+	static func version(for revision: WireRevision) -> UInt8 {
+		preconditionFailure("unimplemented")
+	}
+
+	/// ``parse(_:)``, optionally also admitting version `0x01`. The returned
+	/// configuration carries the revision its version octet names. ``parse(_:)`` is
+	/// this with `acceptingDraft02: false`.
+	package static func parse(_ bytes: Data, acceptingDraft02: Bool) throws -> SEALEnvelope {
+		preconditionFailure("unimplemented")
+	}
+}
+
 // MARK: - Fixed-width integers
 
 private func bigEndian(_ value: UInt16) -> [UInt8] {

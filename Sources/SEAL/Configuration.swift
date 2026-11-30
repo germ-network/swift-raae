@@ -47,6 +47,9 @@ public enum SEALError: Error, Equatable {
 	/// The §5.9.7.4 per-segment (hot-rewrite) budget would be exceeded. Always a
 	/// hard stop.
 	case segmentBudgetExceeded(index: UInt64, limitLog2: Int)
+	/// A derived-nonce MRAE encryption would take `L_obj * B_obj` past the object's
+	/// workload limit (raae-04 §5.8.7.4). Always a hard stop: the object is frozen.
+	case workloadBudgetExceeded
 	/// A reduced immutable linear layout operation (§4.11.4) on a `SEAL-RW-v1`
 	/// configuration. The reduction assumes `Np = 0` and `Na = 0`, which only the
 	/// immutable profile guarantees, so the stride math does not apply.
@@ -168,6 +171,19 @@ public struct SEALConfiguration: Sendable {
 	/// The resolved suite backends, validated at init.
 	let aead: AEAD
 	let kdf: KeyDerivation
+	/// Stamped into every ``payloadInfo(salt:)``. Only `SEALLegacy` sets anything
+	/// but `.current`.
+	package private(set) var wireRevision: WireRevision = .current
+
+	/// This configuration under another key-schedule revision.
+	///
+	/// - Throws: `ScheduleError.invalidProfileTuple` unless `revision` is `.current`
+	///   or this configuration is the shipped `SEAL-simple` row (`SEAL-RO-v1`,
+	///   `segment_max` 65536, derived nonce, epoch_length 32, `snap_id 0x0000`);
+	///   any cipher suite is admitted.
+	package func withWireRevision(_ revision: WireRevision) throws -> SEALConfiguration {
+		preconditionFailure("unimplemented")
+	}
 
 	/// Validates the suite and geometry eagerly; throws the core's typed errors
 	/// (`PayloadInfo.ValidationError`, `PayloadSchedule.ScheduleError`).

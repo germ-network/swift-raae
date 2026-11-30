@@ -85,6 +85,10 @@ public struct PayloadSchedule {
 		/// derived nonce is used exactly once; unknown protocol IDs are treated as
 		/// rewritable (strict).
 		case derivedModeRequiresMRAE(UInt16)
+		/// A protocol ID that names a SEAL profile this package does not implement
+		/// (`SEAL-AO-v1`). Rejected rather than treated as unknown, so that none of its
+		/// objects is accepted under rules looser than its own.
+		case unsupportedProtocolID([UInt8])
 	}
 
 	/// Failures of the §4.6 commitment check. Kept distinct from ``ScheduleError``

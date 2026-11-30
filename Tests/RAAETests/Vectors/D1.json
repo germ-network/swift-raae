@@ -1,0 +1,41 @@
+{
+	"name": "D.1 Single Segment, AES-256-GCM, HKDF-SHA-256, 16384",
+	"source": "draft-sullivan-seal-concrete-01 Appendix D.1; transcribed from the published text",
+	"derived_fields": [
+		"snapshot.wrapped_acc_hex"
+	],
+	"protocol_id": "SEAL-RW-v1",
+	"cek_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"payload_info": {
+		"aead_id": 2,
+		"segment_max": 16384,
+		"kdf_id": 1,
+		"snap_id": 1,
+		"segment_commitment": 0,
+		"nonce_mode": 0,
+		"epoch_length": 16,
+		"salt_hex": "0404040404040404040404040404040404040404040404040404040404040404"
+	},
+	"schedule": {
+		"commitment_hex": "7706d3f4915f89991e9ed1028bca9a531645cc94f640b9f1078da70ff67222bd",
+		"payload_key_hex": "936d885b565d1c766bbb953af08359335507c2280bf9648a1d0bd25609a862cc",
+		"snap_key_hex": "f58932df737b4ad1479b9ff869ce9851ef3ef83c502efbd0c129eeb754cff422"
+	},
+	"segments": [
+		{
+			"index": 0,
+			"is_final": 1,
+			"nonce_hex": "030303030303030303030303",
+			"segment_key_hex": "0159a7acb7fdd0c98f8bf7a5e16be705178d8ca765506f2ec1b29e3425cbfa75",
+			"segment_aad_hex": "00095345414c2d4441544100080000000000000000000101",
+			"ciphertext_hex": "33b1d46e3b6ca27bbcdc193c",
+			"tag_hex": "012cf1bcab833ab50281e4145cd1a22b",
+			"contrib_hex": "291a662719417644d10e146ed9acd003344f66ff0f8f4658cfed27db1d0ee8dc"
+		}
+	],
+	"snapshot": {
+		"accumulator_hex": "291a662719417644d10e146ed9acd003344f66ff0f8f4658cfed27db1d0ee8dc",
+		"snap_acc_hex": "c84ff39b53468d83982186d0d67bfe2cb2c7a83d9ebdb3bec09e0d39fee0f94a",
+		"wrapped_acc_hex": "ba67be310ddcb3439e0553d897ee8b0803a466b263a2ab36a131bb2ab5995abb"
+	}
+}

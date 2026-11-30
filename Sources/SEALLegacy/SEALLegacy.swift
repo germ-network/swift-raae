@@ -1,0 +1,69 @@
+import Crypto
+import Foundation
+import RAAE
+import SEAL
+
+/// Reading and writing the `SEAL-simple` objects that shipped clients produced under
+/// draft-sullivan-cfrg-raae-02.
+///
+/// Those objects predate the `segment_commitment` element that
+/// draft-sullivan-cfrg-raae-04 added to `payload_info`, so a current configuration
+/// rejects them at the commitment check, and they reject a current one in turn.
+/// Everything else about them (the reduced immutable linear layout, the envelope
+/// prefix apart from its version octet) is unchanged, so a legacy configuration is
+/// an ordinary ``SEALConfiguration`` whose key schedule follows the older draft.
+extension SEALConfiguration {
+	/// `SEAL-simple(aead_id, kdf_id)` as draft-sullivan-cfrg-raae-02 derived it:
+	/// `SEAL-RO-v1`, 65536, derived nonce, epoch_length 32, no snapshot.
+	///
+	/// Every entry point (``seal(_:cek:globalAssociatedData:)``,
+	/// ``open(_:cek:globalAssociatedData:)``, ``startEncryption(cek:globalAssociatedData:)``,
+	/// ``startDecryption(cek:headerBlock:globalAssociatedData:)``,
+	/// ``sealEnvelope(_:cek:globalAssociatedData:)``) then reads and writes the
+	/// shipped format. Its envelopes carry version `0x01`.
+	public static func draft02Simple(aeadID: UInt16, kdfID: UInt16) throws
+		-> SEALConfiguration
+	{
+		preconditionFailure("unimplemented")
+	}
+
+	/// ``startDecryption(cek:headerBlock:globalAssociatedData:)``, falling back to
+	/// the draft-02 derivation when the current commitment does not match.
+	///
+	/// For objects that carry nothing naming their revision, such as attachments
+	/// sent without an envelope. The rule:
+	/// - a current commitment mismatch retries under draft-02; every other current
+	///   failure is thrown as is;
+	/// - a draft-02 commitment mismatch throws `commitmentMismatch`, so a wrong key,
+	///   wrong `G` or tampered header fails as it does without the fallback;
+	/// - any other draft-02 failure is thrown as is.
+	///
+	/// No AEAD runs under either derivation before its commitment matches.
+	///
+	/// - Throws: `ScheduleError.invalidProfileTuple` before any work unless this is
+	///   the `SEAL-simple` row (see ``draft02Simple(aeadID:kdfID:)``). On a draft-02
+	///   configuration it reads draft-02 only.
+	public func startDecryptionAcceptingDraft02(
+		cek: SymmetricKey, headerBlock: Data, globalAssociatedData: Data = Data()
+	) throws -> SEALReader {
+		preconditionFailure("unimplemented")
+	}
+
+	/// ``open(_:cek:globalAssociatedData:)`` with the same fallback and receiver
+	/// rules as ``startDecryptionAcceptingDraft02(cek:headerBlock:globalAssociatedData:)``.
+	public func openAcceptingDraft02(
+		_ storedObject: Data, cek: SymmetricKey, globalAssociatedData: Data = Data()
+	) throws -> Data {
+		preconditionFailure("unimplemented")
+	}
+}
+
+extension SEALEnvelope {
+	/// ``parse(_:)`` that also admits version `0x01`, whose configuration then
+	/// derives keys as draft-sullivan-cfrg-raae-02 did. The version octet is not
+	/// authenticated, but it selects the key schedule, so relabelling an envelope
+	/// fails the commitment check rather than opening under the other revision.
+	public static func parseAcceptingDraft02(_ bytes: Data) throws -> SEALEnvelope {
+		preconditionFailure("unimplemented")
+	}
+}

@@ -15,6 +15,8 @@ let package = Package(
 		.library(name: "RAAE", targets: ["RAAE"]),
 		// The high-level engine (recommended): spec-shaped lifecycle API over the core.
 		.library(name: "SEAL", targets: ["SEAL"]),
+		// Reads and writes the SEAL-simple format shipped under draft-02.
+		.library(name: "SEALLegacy", targets: ["SEALLegacy"]),
 	],
 	dependencies: [
 		// 5.0 introduces the span-based KDF/AEAD surface (SE-0447 family) the
@@ -44,6 +46,14 @@ let package = Package(
 				.product(name: "SecretBytes", package: "swift-secret-bytes"),
 			]
 		),
+		.target(
+			name: "SEALLegacy",
+			dependencies: [
+				"SEAL",
+				"RAAE",
+				.product(name: "Crypto", package: "swift-crypto"),
+			]
+		),
 		.testTarget(
 			name: "RAAETests",
 			dependencies: ["RAAE"],
@@ -54,6 +64,13 @@ let package = Package(
 		.testTarget(
 			name: "SEALTests",
 			dependencies: ["SEAL"],
+			resources: [
+				.copy("Vectors")
+			]
+		),
+		.testTarget(
+			name: "SEALLegacyTests",
+			dependencies: ["SEALLegacy", "SEAL", "RAAE"],
 			resources: [
 				.copy("Vectors")
 			]

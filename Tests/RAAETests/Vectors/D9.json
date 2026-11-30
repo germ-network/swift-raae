@@ -1,0 +1,51 @@
+{
+	"name": "D.9 Two Segment, AES-256-GCM, HKDF-SHA-256, 16384",
+	"source": "draft-sullivan-seal-concrete-01 Appendix D.9; transcribed from the published text",
+	"derived_fields": [
+		"snapshot.wrapped_acc_hex"
+	],
+	"protocol_id": "SEAL-RW-v1",
+	"cek_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"payload_info": {
+		"aead_id": 2,
+		"segment_max": 16384,
+		"kdf_id": 1,
+		"snap_id": 1,
+		"segment_commitment": 0,
+		"nonce_mode": 0,
+		"epoch_length": 16,
+		"salt_hex": "0404040404040404040404040404040404040404040404040404040404040404"
+	},
+	"schedule": {
+		"commitment_hex": "7706d3f4915f89991e9ed1028bca9a531645cc94f640b9f1078da70ff67222bd",
+		"payload_key_hex": "936d885b565d1c766bbb953af08359335507c2280bf9648a1d0bd25609a862cc",
+		"snap_key_hex": "f58932df737b4ad1479b9ff869ce9851ef3ef83c502efbd0c129eeb754cff422"
+	},
+	"segments": [
+		{
+			"index": 0,
+			"is_final": 0,
+			"nonce_hex": "030303030303030303030303",
+			"segment_key_hex": "0159a7acb7fdd0c98f8bf7a5e16be705178d8ca765506f2ec1b29e3425cbfa75",
+			"segment_aad_hex": "00095345414c2d4441544100080000000000000000000100",
+			"ciphertext_hex": "33b1d46e3b6ca27bbcdc193c",
+			"tag_hex": "ceef44c0a1e66b099ca426bd45ab6ce1",
+			"contrib_hex": "d57594c97679e40db9a87de7f5b92bc86b2b605e1fb99dc68881ffb41daa47e1"
+		},
+		{
+			"index": 1,
+			"is_final": 1,
+			"nonce_hex": "070707070707070707070707",
+			"segment_key_hex": "0159a7acb7fdd0c98f8bf7a5e16be705178d8ca765506f2ec1b29e3425cbfa75",
+			"segment_aad_hex": "00095345414c2d4441544100080000000000000001000101",
+			"ciphertext_hex": "1e1199855c2bf0c998c4e6be6d2411b3cd57ec92",
+			"tag_hex": "9a42952022f491d13ce63ca64ae03d35",
+			"contrib_hex": "c16e615b698818e59627ff16b4c3d8bf21e10981587f463acbc2387f1e47b425"
+		}
+	],
+	"snapshot": {
+		"accumulator_hex": "141bf5921ff1fce82f8f82f1417af3774aca69df47c6dbfc4343c7cb03edf3c4",
+		"snap_acc_hex": "69ab7af3f074d9deaa75ca0192d72a95e0d1b34a045cc716439a9a0cceb5b781",
+		"wrapped_acc_hex": "5bf7b26cb41b8258f677dcb66f67d6b84ef52012a9b4fcbb1f6e676d19e25c3f"
+	}
+}

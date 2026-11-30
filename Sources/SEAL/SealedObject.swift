@@ -52,12 +52,36 @@ public struct SEALUsageState: Equatable, Sendable {
 	public var epochCounts: [UInt64: UInt64]
 	/// Encryptions per segment index (the §5.9.7.4 hot-rewrite pool in derived mode).
 	public var segmentWrites: [UInt64: UInt64]
+	/// Derived-nonce MRAE only: accounted blocks per segment index, each index being
+	/// one (epoch key, nonce) pair. Their sum is `L_obj` and their maximum `B_obj`
+	/// (raae-04 §5.8.7.4).
+	public var pairBlocks: [UInt64: UInt64]
 
 	public init(
-		epochCounts: [UInt64: UInt64] = [:], segmentWrites: [UInt64: UInt64] = [:]
+		epochCounts: [UInt64: UInt64] = [:], segmentWrites: [UInt64: UInt64] = [:],
+		pairBlocks: [UInt64: UInt64] = [:]
 	) {
 		self.epochCounts = epochCounts
 		self.segmentWrites = segmentWrites
+		self.pairBlocks = pairBlocks
+	}
+}
+
+/// The masked multiset hash's published state for one segment set.
+///
+/// `SnapVerify` and ``SEALConfiguration/resumeWriting(cek:header:snapshot:segments:usageState:globalAssociatedData:)``
+/// need only ``keyedSnapshot``. A host stores ``wrappedAccumulator`` as the layout's
+/// aux region, so that any implementation can update the snapshot without
+/// re-reading every tag.
+public struct SEALSnapshot: Equatable, Sendable {
+	/// `Nh` octets.
+	public let keyedSnapshot: [UInt8]
+	/// `Nh` octets: `acc XOR acc_mask(n_seg, keyedSnapshot)`.
+	public let wrappedAccumulator: [UInt8]
+
+	public init(keyedSnapshot: [UInt8], wrappedAccumulator: [UInt8]) {
+		self.keyedSnapshot = keyedSnapshot
+		self.wrappedAccumulator = wrappedAccumulator
 	}
 }
 
