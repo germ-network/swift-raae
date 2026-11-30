@@ -24,7 +24,8 @@ extension SEALConfiguration {
 	public static func draft02Simple(aeadID: UInt16, kdfID: UInt16) throws
 		-> SEALConfiguration
 	{
-		preconditionFailure("unimplemented")
+		try SEALConfiguration(scheme: .simple, aeadID: aeadID, kdfID: kdfID)
+			.withWireRevision(.draft02SealSimple)
 	}
 
 	/// ``startDecryption(cek:headerBlock:globalAssociatedData:)``, falling back to
@@ -64,6 +65,6 @@ extension SEALEnvelope {
 	/// authenticated, but it selects the key schedule, so relabelling an envelope
 	/// fails the commitment check rather than opening under the other revision.
 	public static func parseAcceptingDraft02(_ bytes: Data) throws -> SEALEnvelope {
-		preconditionFailure("unimplemented")
+		try parse(bytes, acceptingDraft02: true)
 	}
 }

@@ -13,34 +13,97 @@ import Testing
 struct SEALLegacyFormatTests {
 	/// `draft02Simple` opens each shipped golden object; the AES-256-GCM one also
 	/// opens through its envelope.
-	@Test(
-		.disabled("pending: SEALLegacy reads and writes the shipped format"),
-		arguments: ["Draft02GoldenChaCha20Poly1305", "Draft02GoldenAES256GCM"])
+	@Test(arguments: ["Draft02GoldenChaCha20Poly1305", "Draft02GoldenAES256GCM"])
 	func draft02SimpleOpensShippedGolden(fixture: String) throws {
-		Issue.record("not yet written")
+		let golden = try Golden(fixture)
+		let configuration = try SEALConfiguration.draft02Simple(
+			aeadID: golden.aeadID, kdfID: golden.kdfID)
+		#expect(
+			try configuration.open(
+				golden.object, cek: golden.cek,
+				globalAssociatedData: golden.associatedData)
+				== golden.plaintext)
+
+		guard let prefix = golden.envelopePrefix else { return }
+		let envelope = prefix + golden.object
+		let parsed = try SEALEnvelope.parseAcceptingDraft02(envelope)
+		#expect(parsed.version == 0x01)
+		#expect(
+			try parsed.configuration.open(
+				envelope.dropFirst(parsed.objectOffset), cek: golden.cek,
+				globalAssociatedData: golden.associatedData) == golden.plaintext)
 	}
 
 	/// `draft02Simple` seals each golden plaintext under its salt to the golden bytes;
 	/// the AES-256-GCM envelope prefix is `534541310100000200010001000020`.
-	@Test(
-		.disabled("pending: SEALLegacy reads and writes the shipped format"),
-		arguments: ["Draft02GoldenChaCha20Poly1305", "Draft02GoldenAES256GCM"])
+	@Test(arguments: ["Draft02GoldenChaCha20Poly1305", "Draft02GoldenAES256GCM"])
 	func draft02SimpleReproducesShippedGolden(fixture: String) throws {
-		Issue.record("not yet written")
+		let golden = try Golden(fixture)
+		let configuration = try SEALConfiguration.draft02Simple(
+			aeadID: golden.aeadID, kdfID: golden.kdfID)
+		let sealed = try configuration.seal(
+			golden.plaintext, cek: golden.cek,
+			globalAssociatedData: golden.associatedData,
+			salt: golden.salt)
+		#expect(sealed == golden.object)
+
+		guard let prefix = golden.envelopePrefix else { return }
+		#expect(
+			Hex.encode(Array(try configuration.envelopePrefix))
+				== Hex.encode(Array(prefix)))
+		#expect(Hex.encode(Array(prefix)) == "534541310100000200010001000020")
+		#expect(
+			try configuration.sealEnvelope(
+				golden.plaintext, cek: golden.cek,
+				globalAssociatedData: golden.associatedData, salt: golden.salt)
+				== prefix + golden.object)
 	}
 
 	/// `parseAcceptingDraft02` returns a working configuration for version 0x01 and
 	/// 0x02 envelopes, and rejects any other version.
-	@Test(.disabled("pending: SEALLegacy reads and writes the shipped format"))
-	func parseAcceptingDraft02ReadsBothVersions() throws {
-		Issue.record("not yet written")
+	@Test func parseAcceptingDraft02ReadsBothVersions() throws {
+		let cek = SEALConfiguration.generateCEK()
+		let message = Data("both versions".utf8)
+		let legacy = try SEALConfiguration.draft02Simple(aeadID: 0x0002, kdfID: 0x0001)
+		let current = try SEALConfiguration(scheme: .simple, aeadID: 0x0002, kdfID: 0x0001)
+
+		let old = try legacy.sealEnvelope(message, cek: cek)
+		let new = try current.sealEnvelope(message, cek: cek)
+		for (bytes, version) in [(old, UInt8(0x01)), (new, 0x02)] {
+			let parsed = try SEALEnvelope.parseAcceptingDraft02(bytes)
+			#expect(parsed.version == version)
+			#expect(
+				try parsed.configuration.open(
+					bytes.dropFirst(parsed.objectOffset), cek: cek) == message)
+		}
+		for version in [UInt8(0x00), 0x03, 0xFF] {
+			var relabelled = old
+			relabelled[relabelled.startIndex + 4] = version
+			#expect(throws: SEALError.unsupportedEnvelopeVersion(version)) {
+				_ = try SEALEnvelope.parseAcceptingDraft02(relabelled)
+			}
+		}
 	}
 
 	/// A version-2 envelope relabelled 0x01, or a version-1 envelope relabelled 0x02,
 	/// fails the commitment check through `parseAcceptingDraft02`.
-	@Test(.disabled("pending: SEALLegacy reads and writes the shipped format"))
-	func relabelledEnvelopeFailsCommitment() throws {
-		Issue.record("not yet written")
+	@Test func relabelledEnvelopeFailsCommitment() throws {
+		let cek = SEALConfiguration.generateCEK()
+		let message = Data("relabelled".utf8)
+		let legacy = try SEALConfiguration.draft02Simple(aeadID: 0x0002, kdfID: 0x0001)
+		let current = try SEALConfiguration(scheme: .simple, aeadID: 0x0002, kdfID: 0x0001)
+		for (envelope, label) in [
+			(try current.sealEnvelope(message, cek: cek), UInt8(0x01)),
+			(try legacy.sealEnvelope(message, cek: cek), 0x02),
+		] {
+			var relabelled = envelope
+			relabelled[relabelled.startIndex + 4] = label
+			let parsed = try SEALEnvelope.parseAcceptingDraft02(relabelled)
+			#expect(throws: PayloadSchedule.CommitmentError.commitmentMismatch) {
+				_ = try parsed.configuration.open(
+					relabelled.dropFirst(parsed.objectOffset), cek: cek)
+			}
+		}
 	}
 }
 
