@@ -120,7 +120,7 @@ configuration in hand: `config.envelopePrefix` is the prefix to store ahead of a
 object, and `SEALEnvelope.parse` resolves the suite from it.
 
 ```swift
-let blob = config.envelopePrefix + (try config.seal(payload, cek: cek))
+let blob = try config.envelopePrefix + config.seal(payload, cek: cek)
 let envelope = try SEALEnvelope.parse(blob)   // suite resolved from the prefix
 let back = try envelope.configuration.open(
     blob.dropFirst(envelope.objectOffset), cek: cek)
