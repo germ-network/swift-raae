@@ -145,4 +145,19 @@ struct PathEquivalenceTests {
 		#expect(span.key == array.key)
 		#expect(span.ct == array.ct)
 	}
+
+	#if !canImport(CryptoKit)
+		/// Off Apple platforms the zeroizing framing must be compiled in. If the span
+		/// gate ever evaluates false here, this stops compiling instead of every path
+		/// silently falling back to heap framing.
+		@Test func zeroizingFramingIsCompiledWithoutCryptoKit() {
+			let ikm: [UInt8] = [0xAA, 0xBB, 0xCC]
+			let framed = HKDFKeyDerivation<SHA256>.zeroizingExtractInput(
+				prefix: [0x01, 0x02], ikmByteCount: ikm.count,
+				ikm: SymmetricKey(data: ikm))
+			#expect(
+				framed.withUnsafeBytes { Array($0) } == [0x01, 0x02, 0x00, 0x03]
+					+ ikm)
+		}
+	#endif
 }

@@ -1,4 +1,5 @@
 import Crypto
+import TestSupport
 import Testing
 
 @testable import RAAE
@@ -6,9 +7,57 @@ import Testing
 @Suite("AEAD (raae-04 §4.8, seal-concrete-01 Table 1)")
 struct AEADTests {
 	static let suites: [(String, any AEAD)] = [
-		("AES-256-GCM", AES256GCM()),
-		("ChaCha20-Poly1305", ChaCha20Poly1305()),
+		("AES-128-GCM", SuiteRegistry.aead(id: 0x0001)!),
+		("AES-256-GCM", SuiteRegistry.aead(id: 0x0002)!),
+		("ChaCha20-Poly1305", SuiteRegistry.aead(id: 0x001D)!),
+		("AES-256-GCM-SIV", SuiteRegistry.aead(id: 0x001F)!),
 	]
+
+	/// No Appendix D vector uses AES-128-GCM, so pin its key handling with the GCM
+	/// specification's Test Case 1 (McGrew & Viega, "The Galois/Counter Mode of
+	/// Operation", Appendix B): all-zero 128-bit key and 96-bit IV, empty plaintext and
+	/// AAD. The output is the bare tag, which depends on the key through `H = E_K(0)`.
+	@Test func aes128GCMMatchesPublishedTestCase() throws {
+		let aead = try #require(SuiteRegistry.aead(id: 0x0001))
+		let key = SymmetricKey(data: [UInt8](repeating: 0, count: 16))
+		let nonce = [UInt8](repeating: 0, count: 12)
+		let tag = try aead.seal(key: key, nonce: nonce, aad: [], plaintext: [])
+		#expect(tag == Hex.decode("58e2fccefa7e3061367f1d57a4e7455a"))
+	}
+
+	@Test(arguments: [0x0001, 0x0002, 0x001D, 0x001F] as [UInt16])
+	func registryReturnsSuiteWithItsOwnID(_ id: UInt16) throws {
+		let aead = try #require(SuiteRegistry.aead(id: id))
+		#expect(aead.id == id)
+		#expect(aead.keyLength == (id == 0x0001 ? 16 : 32))
+		#expect(aead.nonceLength == 12)
+		#expect(aead.tagLength == 16)
+	}
+
+	/// A ciphertext of exactly `Nt` octets is a bare tag over empty plaintext and opens.
+	@Test(arguments: suites)
+	func tagOnlyCiphertextOpensToEmpty(_ named: (String, any AEAD)) throws {
+		let aead = named.1
+		let key = SymmetricKey(data: [UInt8](repeating: 0x07, count: aead.keyLength))
+		let nonce = [UInt8](repeating: 0x09, count: aead.nonceLength)
+		let tag = try aead.seal(key: key, nonce: nonce, aad: [], plaintext: [])
+		#expect(tag.count == aead.tagLength)
+		#expect(try aead.open(key: key, nonce: nonce, aad: [], ciphertext: tag) == [])
+	}
+
+	@Test(arguments: suites)
+	func ciphertextShorterThanTagThrows(_ named: (String, any AEAD)) {
+		let aead = named.1
+		let key = SymmetricKey(data: [UInt8](repeating: 0x07, count: aead.keyLength))
+		let nonce = [UInt8](repeating: 0x09, count: aead.nonceLength)
+		let short = [UInt8](repeating: 0, count: aead.tagLength - 1)
+		#expect(
+			throws: AEADError.invalidParameters(
+				"ciphertext shorter than tag (\(aead.tagLength) octets)")
+		) {
+			try aead.open(key: key, nonce: nonce, aad: [], ciphertext: short)
+		}
+	}
 
 	@Test(arguments: suites)
 	func roundTripAndLayout(_ named: (String, any AEAD)) throws {
