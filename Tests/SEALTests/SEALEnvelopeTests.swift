@@ -1,16 +1,17 @@
 import Crypto
 import Foundation
 import RAAE
+import TestSupport
 import Testing
 
 @testable import SEAL
 
 /// The self-describing envelope: the pinned prefix encoding, that it leaves the wrapped
-/// §4.11.4 object untouched, config-free reading, and the allowlist and tamper
+/// seal-concrete-01 §4.5 object untouched, config-free reading, and the allowlist and tamper
 /// behaviour the prefix's lack of authentication depends on.
 @Suite("SEAL envelope")
 struct SEALEnvelopeTests {
-	/// `SEAL-simple(AES-256-GCM, HKDF-SHA-256)` — the F.23 instantiation.
+	/// `SEAL-simple(AES-256-GCM, HKDF-SHA-256)` — the D.23 instantiation.
 	let simple = try! SEALConfiguration(scheme: .simple, aeadID: 0x0002, kdfID: 0x0001)
 	/// The smallest `segment_max` the envelope admits, for cheap multi-segment cases.
 	let small = try! SEALConfiguration(
@@ -36,8 +37,8 @@ struct SEALEnvelopeTests {
 		let prefix = try simple.envelopePrefix
 		#expect(prefix.count == SEALEnvelope.prefixByteCount)
 		#expect(
-			Hex.encode(Array(prefix)) == "534541310100000200010001000020",
-			"SEA1 | v1 | RO | aead 0x0002 | kdf 0x0001 | segment_max 65536 | epoch 32")
+			Hex.encode(Array(prefix)) == "534541310200000200010001000020",
+			"SEA1 | v2 | RO | aead 0x0002 | kdf 0x0001 | segment_max 65536 | epoch 32")
 
 		let parsed = try SEALEnvelope.parse(prefix)
 		#expect(parsed.version == SEALEnvelope.currentVersion)
@@ -53,9 +54,9 @@ struct SEALEnvelopeTests {
 		#expect(try SEALEnvelope.parse(object) == parsed)
 	}
 
-	/// The envelope must not disturb the bytes the F.23 KAT pins.
-	@Test func wrappedObjectIsTheUnmodifiedF23Object() throws {
-		let v = try Vectors.load("F23")
+	/// The envelope must not disturb the bytes the D.23 KAT pins.
+	@Test func wrappedObjectIsTheUnmodifiedD23Object() throws {
+		let v = try Vectors.load("D23")
 		let stored = Data(Hex.decode(v["stored_object_hex"] as! String))
 		let cek = SymmetricKey(data: Hex.decode(v["cek_hex"] as! String))
 		let salt = Hex.decode((v["payload_info"] as! [String: Any])["salt_hex"] as! String)
@@ -156,14 +157,19 @@ struct SEALEnvelopeTests {
 		#expect(throws: SEALError.invalidEnvelopeMagic) {
 			_ = try SEALEnvelope.parse(retagged(envelope, 0..<4, Array("SEA2".utf8)))
 		}
-		#expect(throws: SEALError.unsupportedEnvelopeVersion(0x02)) {
-			_ = try SEALEnvelope.parse(retagged(envelope, 4..<5, [0x02]))
+		#expect(throws: SEALError.unsupportedEnvelopeVersion(0x03)) {
+			_ = try SEALEnvelope.parse(retagged(envelope, 4..<5, [0x03]))
+		}
+		// The public parse does not read the draft-02 version octet.
+		#expect(throws: SEALError.unsupportedEnvelopeVersion(0x01)) {
+			_ = try SEALEnvelope.parse(retagged(envelope, 4..<5, [0x01]))
 		}
 		// 0x01 is read-write: known, reserved, and not yet serializable.
 		#expect(throws: SEALError.unsupportedEnvelopeProfile(0x01)) {
 			_ = try SEALEnvelope.parse(retagged(envelope, 5..<6, [0x01]))
 		}
-		// 4096 satisfies the core's §4.2.1 rule but is not one of SEAL's §4.10 sizes.
+		// 4096 satisfies the core's raae-04 §4.2.1 rule but is not one of the sizes
+		// seal-concrete-01 §3.1 supports.
 		#expect(throws: SEALError.unsupportedEnvelopeSegmentMax(4096)) {
 			_ = try SEALEnvelope.parse(
 				retagged(envelope, 10..<14, [0x00, 0x00, 0x10, 0x00]))

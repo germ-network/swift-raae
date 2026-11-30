@@ -9,15 +9,15 @@ public enum SEALError: Error, Equatable {
 	case alreadyFinalized
 	/// The index was already written. The engine writes each index exactly once —
 	/// under `SEAL-RO-v1` that is the normative write-once rule; under `SEAL-RW-v1`
-	/// in-place rewrite arrives with the Stage-C rewriter, which also rebinds the
+	/// in-place rewrite belongs to ``SEALRewriter``, which also rebinds the
 	/// snapshot.
 	case duplicateSegmentIndex(UInt64)
 	/// A final segment (`is_final = 1`) was already written at `existing`.
 	case duplicateFinalSegment(existing: UInt64, new: UInt64)
 	/// `finalize()` on a non-empty object whose highest index is not the (unique)
-	/// final segment (§4.11.1: the last segment carries `is_final = 1`).
+	/// final segment.
 	case malformedFinality(finalIndex: UInt64?, maxIndex: UInt64)
-	/// The §5.9 per-epoch-key encryption budget would be exceeded. Always a hard
+	/// The per-epoch-key encryption budget would be exceeded. Always a hard
 	/// stop: the engine has no warn mode.
 	case epochBudgetExceeded(epochIndex: UInt64, limitLog2: Int)
 	/// The header's `payload_info` disagrees with this configuration (everything but
@@ -29,25 +29,25 @@ public enum SEALError: Error, Equatable {
 	/// SnapVerify failed: the presented segment set is not the one the writer last
 	/// recorded (added/dropped/modified segment, or a count change).
 	case snapshotMismatch
-	/// The presented set's positions are structurally malformed: a duplicate index,
-	/// no final segment, more than one, or a final segment that is not the highest
-	/// index (§4.9.1.2 finality rule).
+	/// The presented set's positions are structurally malformed: a duplicate index, a
+	/// gap in `0..n_seg-1`, no final segment, more than one, a final segment that is not
+	/// the highest index, or no segments at all without a snapshot authenticator.
 	case incompleteSegmentSet
 	/// A segment's stored-nonce metadata is inconsistent with the configuration's
 	/// nonce mode (`Np = Nn` in random mode, `Np = 0` in derived mode).
 	case nonceMetadataMismatch
 	/// ``SEALConfiguration/resumeWriting(cek:header:snapshot:segments:usageState:globalAssociatedData:)``
-	/// on a `SEAL-RO-v1` configuration: "an encryptor MUST NOT rewrite a segment once
-	/// it has been written" (§4.10.2).
+	/// on a `SEAL-RO-v1` configuration: "an encryptor under SEAL-RO-v1 MUST NOT
+	/// rewrite a segment once it has been written" (seal-concrete-01 §3.2).
 	case writeOnceProfileForbidsRewrite
 	/// `rewrite(_:replacing:)` was handed a segment whose `(index, tag)` is not in
 	/// the set the rewriter verified at resume (unknown index, or a stale copy from
 	/// before an earlier rewrite of the same index).
 	case segmentNotInVerifiedSet(UInt64)
-	/// The §5.9.7.4 per-segment (hot-rewrite) budget would be exceeded. Always a
-	/// hard stop.
-	case segmentBudgetExceeded(index: UInt64, limitLog2: Int)
-	/// A reduced immutable linear layout operation (§4.11.4) on a `SEAL-RW-v1`
+	/// A derived-nonce MRAE encryption would take `L_obj * B_obj` past the object's
+	/// workload limit (raae-04 §5.8.7.4). Always a hard stop: the object is frozen.
+	case workloadBudgetExceeded
+	/// A reduced immutable linear layout operation (seal-concrete-01 §4.5) on a `SEAL-RW-v1`
 	/// configuration. The reduction assumes `Np = 0` and `Na = 0`, which only the
 	/// immutable profile guarantees, so the stride math does not apply.
 	case immutableLayoutRequiresReadOnlyProfile
@@ -67,42 +67,41 @@ public enum SEALError: Error, Equatable {
 	/// A ``SEALEnvelope`` profile octet other than `0x00` (read-only). The envelope
 	/// wraps the immutable layout; `0x01` is reserved for a future read-write one.
 	case unsupportedEnvelopeProfile(UInt8)
-	/// A `segment_max` outside ``SEALEnvelope/supportedSegmentMaxValues`` (§4.10):
-	/// either not one SEAL defines, or one the core's looser §4.2.1 rule admits.
+	/// A `segment_max` outside ``SEALEnvelope/supportedSegmentMaxValues``
+	/// (seal-concrete-01 §3.1): either not one SEAL defines, or one the core's looser
+	/// raae-04 §4.2.1 rule admits.
 	case unsupportedEnvelopeSegmentMax(UInt32)
-	/// A stored object carrying a header but no segments. The spec permits `n_seg = 0`,
-	/// but under `SEAL-RO-v1` there is no snapshot, so an empty object is
-	/// indistinguishable from one whose segments were all deleted — this engine
-	/// therefore always writes at least one (possibly empty) final segment and rejects
-	/// zero-segment objects on read.
+	/// A `SEAL-RO-v1` object with no segments. With no snapshot authenticator, raae-04
+	/// §4.7.4 says such a profile "MUST NOT produce the empty object": an empty object
+	/// is indistinguishable from one whose segments were all deleted. The writer
+	/// refuses to finalize one, and a zero-segment stored object is rejected on read.
 	case emptyImmutableObject
 }
 
-/// Parameter presets from the spec's named-instantiation table (§4.12; Table 16 in
-/// draft-sullivan-cfrg-raae-02). Each row fixes the profile, `segment_max`,
+/// Parameter presets from the named-instantiation table (draft-sullivan-seal-concrete-01
+/// §7, Table 10). Each row fixes the profile, `segment_max`,
 /// `nonce_mode`, and epoch length; the cipher suite `(aead_id, kdf_id)` stays
 /// caller-chosen, e.g. `SEAL-simple(aead_id, kdf_id)`.
 ///
 /// > Important: every spec instantiation also **binds a serialization layout**
-/// > (§4.11: linear for simple/editable, aligned for memory/compact, split for
-/// > disk). This package ships one — the reduced immutable linear layout (§4.11.4),
+/// > (Table 10: linear for simple/editable, aligned for memory/compact, split for
+/// > disk). This package ships one — the reduced immutable linear layout (§4.5 there),
 /// > via ``SEALConfiguration/seal(_:cek:globalAssociatedData:)`` — so ``simple``
 /// > together with that container is a complete `SEAL-simple(aead_id, kdf_id)`.
 /// > The other rows remain *parameter sets*: a host claiming one on the wire must
 /// > also implement its bound layout.
 ///
-/// > Note: draft-02 renamed the write-once instantiation `SEAL-attachment` →
-/// > `SEAL-simple` and the mutable 65536 one `SEAL-simple` → `SEAL-editable`, and
-/// > reassigned the name `SEAL-attachment` to a new epoch-digest-tree scheme this
-/// > engine does not implement. These cases use the draft-02 names.
+/// > Note: the table's `SEAL-attachment`, `SEAL-attachment-small` and `SEAL-log` rows
+/// > need strict authenticators or the append-only profile, which this engine does
+/// > not implement, so they have no case here.
 public enum SEALScheme: CaseIterable, Equatable, Sendable {
 	/// `SEAL-simple`: write-once content read whole. `SEAL-RO-v1`, 65536,
 	/// derived nonce, epoch_length 32, linear layout in its reduced immutable form
-	/// (§4.11.4 — shipped here, see ``SEALConfiguration/seal(_:cek:globalAssociatedData:)``).
-	/// (Named `SEAL-attachment` in draft-01.)
+	/// (seal-concrete-01 §4.5 — shipped here, see
+	/// ``SEALConfiguration/seal(_:cek:globalAssociatedData:)``).
 	case simple
 	/// `SEAL-editable`: the basic mutable object. `SEAL-RW-v1`, 65536, random nonce,
-	/// epoch_length 16. (Named `SEAL-simple` in draft-01.)
+	/// epoch_length 16.
 	case editable
 	/// `SEAL-memory`: in-memory random access. `SEAL-RW-v1`, 16384, random nonce,
 	/// epoch_length 16.
@@ -133,33 +132,26 @@ public enum SEALScheme: CaseIterable, Equatable, Sendable {
 	var epochLength: UInt8 {
 		self == .simple ? 32 : 16
 	}
-
-	/// Table 16: "A 256-bit-nonce suite (AEGIS-256, AEGIS-256X2) uses a flat key
-	/// (epoch_length 63) regardless of the row." Unreachable today — no 32-octet-
-	/// nonce AEAD is registered — but guarded now so registering one later cannot
-	/// silently produce spec-divergent presets.
-	func epochLength(forNonceLength nonceLength: Int) -> UInt8 {
-		nonceLength == 32 ? 63 : epochLength
-	}
 }
 
-/// A SEAL suite + profile, validated at construction (§4.10.2): the engine's opaque
-/// parameter object. `nonce_mode` and `snap_id` are **not** caller choices — the
-/// profile and AEAD determine them (Table 13, Table 9 defaults) — so invalid tuples
+/// A SEAL suite + profile, validated at construction (seal-concrete-01 §3.2): the engine's opaque
+/// parameter object. `nonce_mode` and `snap_id` are **not** caller choices — this
+/// engine fixes them from the profile and AEAD, within the tuples seal-concrete-01
+/// Table 5 admits — so invalid tuples
 /// and mode mixing are unrepresentable at this layer (the core additionally enforces
 /// the tuple MUST as defense-in-depth).
 public struct SEALConfiguration: Sendable {
 	public let profile: SEALProfile
 	public let aeadID: UInt16
 	public let kdfID: UInt16
-	/// Maximum segment size in octets; a validated power of two ≥ 4096 (§4.4).
+	/// Maximum segment size in octets; a validated power of two ≥ 4096 (raae-04 §4.2.1).
 	public let segmentMax: UInt32
 	/// `r ∈ [0, 63]`; each epoch key covers `2^r` consecutive segment indices.
 	public let epochLength: UInt8
-	/// Derived, not chosen: `SEAL-RO-v1` ⇒ derived; `SEAL-RW-v1` ⇒ the AEAD's
-	/// Table-9 default (derived for the MRAE suite, random otherwise).
+	/// Derived, not chosen: `SEAL-RO-v1` ⇒ derived; `SEAL-RW-v1` ⇒ derived
+	/// for the MRAE suite, random otherwise.
 	public let nonceMode: PayloadInfo.NonceMode
-	/// Derived, not chosen (Table 13): `SEAL-RW-v1` ⇒ masked multiset hash,
+	/// Derived, not chosen: `SEAL-RW-v1` ⇒ masked multiset hash,
 	/// `SEAL-RO-v1` ⇒ none.
 	public var snapID: UInt16 {
 		profile == .readOnly ? SnapID.none : SnapID.maskedMultisetHash
@@ -168,6 +160,24 @@ public struct SEALConfiguration: Sendable {
 	/// The resolved suite backends, validated at init.
 	let aead: AEAD
 	let kdf: KeyDerivation
+	/// Stamped into every ``payloadInfo(salt:)``, so objects and envelopes this
+	/// configuration reads or writes follow it. Only `SEALDraft02` sets anything but
+	/// `.current`.
+	package private(set) var wireRevision: WireRevision = .current
+
+	/// This configuration under another key-schedule revision.
+	///
+	/// - Throws: `ScheduleError.invalidProfileTuple` unless `revision` is `.current`
+	///   or this configuration is the shipped `SEAL-simple` row; see
+	///   ``PayloadSchedule/requireRevisionRow(protocolID:payloadInfo:)``.
+	package func withWireRevision(_ revision: WireRevision) throws -> SEALConfiguration {
+		var copy = self
+		copy.wireRevision = revision
+		try PayloadSchedule.requireRevisionRow(
+			protocolID: profile.protocolID,
+			payloadInfo: copy.payloadInfo(salt: [UInt8](repeating: 0, count: 32)))
+		return copy
+	}
 
 	/// Validates the suite and geometry eagerly; throws the core's typed errors
 	/// (`PayloadInfo.ValidationError`, `PayloadSchedule.ScheduleError`).
@@ -183,26 +193,23 @@ public struct SEALConfiguration: Sendable {
 			epochLength: epochLength, nonceMode: nil)
 	}
 
-	/// A configuration from a §4.12 named-instantiation row (Table 15): the scheme
-	/// fixes profile, `segment_max`, `nonce_mode`, and epoch length; the cipher suite
-	/// stays caller-chosen. `SEAL-compact` requires an MRAE AEAD (its in-place
-	/// rewrite reuses the derived nonce) and throws
-	/// `ScheduleError.derivedModeRequiresMRAE` otherwise. A 256-bit-nonce suite
-	/// takes a flat key (`epoch_length 63`) regardless of the row, per the table.
+	/// A configuration from a named-instantiation row (seal-concrete-01 §7, Table 10):
+	/// the scheme fixes profile, `segment_max`, `nonce_mode`, and epoch length; the
+	/// cipher suite stays caller-chosen. The row's epoch_length stands under every
+	/// cipher suite. `SEAL-compact` requires an MRAE AEAD (its in-place rewrite reuses
+	/// the derived nonce) and throws `ScheduleError.derivedModeRequiresMRAE` otherwise.
 	public init(scheme: SEALScheme, aeadID: UInt16, kdfID: UInt16) throws {
-		// An unknown aead_id falls through to the designated init's registry check.
-		let nonceLength = SuiteRegistry.aead(id: aeadID)?.nonceLength ?? 0
 		try self.init(
 			profile: scheme.profile, aeadID: aeadID, kdfID: kdfID,
 			segmentMax: scheme.segmentMax,
-			epochLength: scheme.epochLength(forNonceLength: nonceLength),
+			epochLength: scheme.epochLength,
 			nonceMode: scheme.nonceMode)
 	}
 
 	/// Designated initializer. `nonceMode: nil` derives the mode from the profile and
-	/// AEAD (RO ⇒ derived; RW ⇒ the AEAD's Table-9 default); an explicit mode (a
-	/// Table-15 row) is validated against Table 13 — `SEAL-RW-v1` permits a derived
-	/// nonce only with an MRAE AEAD.
+	/// AEAD (RO ⇒ derived; RW ⇒ derived for an MRAE AEAD, random otherwise); an
+	/// explicit mode (a Table 10 row) is validated against seal-concrete-01 Table 5 —
+	/// `SEAL-RW-v1` permits a derived nonce only with an MRAE AEAD.
 	init(
 		profile: SEALProfile, aeadID: UInt16, kdfID: UInt16, segmentMax: UInt32,
 		epochLength: UInt8, nonceMode: PayloadInfo.NonceMode?
@@ -215,7 +222,8 @@ public struct SEALConfiguration: Sendable {
 		}
 		let mode =
 			nonceMode ?? ((profile == .readOnly || aead.isMRAE) ? .derived : .random)
-		// Table 13: RO pins derived; RW admits derived only with an MRAE AEAD.
+		// seal-concrete-01 §3.2, Table 5: RO pins derived; RW admits derived only with an
+		// MRAE AEAD.
 		if profile == .readOnly, mode != .derived {
 			throw PayloadSchedule.ScheduleError.invalidProfileTuple(
 				nonceMode: mode, snapID: SnapID.none)
@@ -240,12 +248,14 @@ public struct SEALConfiguration: Sendable {
 	/// Public so a host that persists only `(salt, commitment)` can reconstruct the
 	/// ``SealedObjectHeader``.
 	public func payloadInfo(salt: [UInt8]) -> PayloadInfo {
-		PayloadInfo(
+		var info = PayloadInfo(
 			aeadID: aeadID, segmentMax: segmentMax, kdfID: kdfID, snapID: snapID,
 			nonceMode: nonceMode, epochLength: epochLength, salt: salt)
+		info.wireRevision = wireRevision
+		return info
 	}
 
-	/// Generate a fresh 32-octet CEK (§4.5) from the system CSPRNG.
+	/// Generate a fresh 32-octet CEK (raae-04 §4.2.4) from the system CSPRNG.
 	///
 	/// - Note: the CEK is a `SymmetricKey`, held in zeroizing storage and scrubbed
 	///   when the last reference is released — a host persisting CEKs long-term

@@ -1,15 +1,16 @@
 import Crypto
 import Foundation
 import RAAE
+import TestSupport
 import Testing
 
 @testable import SEAL
 
-/// The reduced immutable linear layout (§4.11.4): byte-exactness against the F.23
+/// The reduced immutable linear layout (seal-concrete-01 §4.5): byte-exactness against the D.23
 /// `SEAL-simple` KAT, the segmentation math, partial fetches, and random access.
 @Suite("SEAL immutable container")
 struct SEALContainerTests {
-	/// `SEAL-simple(AES-256-GCM, HKDF-SHA-256)` — the F.23 instantiation.
+	/// `SEAL-simple(AES-256-GCM, HKDF-SHA-256)` — the D.23 instantiation.
 	let simple = try! SEALConfiguration(scheme: .simple, aeadID: 0x0002, kdfID: 0x0001)
 	/// A small-segment config so multi-segment cases stay byte-cheap.
 	let small = try! SEALConfiguration(
@@ -20,13 +21,13 @@ struct SEALContainerTests {
 		Data((0..<count).map { UInt8($0 % 251) })
 	}
 
-	// MARK: F.23 known-answer test
+	// MARK: D.23 known-answer test
 
-	@Test func f23StoredObjectOpens() throws {
-		let v = try Vectors.load("F23")
+	@Test func d23StoredObjectOpens() throws {
+		let v = try Vectors.load("D23")
 		let stored = Data(Hex.decode(v["stored_object_hex"] as! String))
 		let cek = SymmetricKey(data: Hex.decode(v["cek_hex"] as! String))
-		let seg = v["segment_0"] as! [String: Any]
+		let seg = (v["segments"] as! [[String: Any]])[0]
 
 		#expect(stored.count == 92)  // 32 salt + 32 commitment + 12 ct + 16 tag
 		let plaintext = try simple.open(stored, cek: cek)
@@ -47,7 +48,7 @@ struct SEALContainerTests {
 		#expect(Array(stored.suffix(28)) == ct)
 	}
 
-	@Test func f23Geometry() throws {
+	@Test func d23Geometry() throws {
 		let geometry = try simple.linearGeometry(objectByteCount: 92)
 		#expect(geometry.segmentCount == 1)
 		#expect(geometry.byteRange(ofSegment: 0) == 64..<92)

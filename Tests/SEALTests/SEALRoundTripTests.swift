@@ -4,10 +4,10 @@ import Testing
 
 @testable import SEAL
 
-/// End-to-end engine lifecycle per the spec's write/read paths (§4.9): StartEnc →
+/// End-to-end engine lifecycle per the spec's write/read paths (raae-04 §4.9): StartEnc →
 /// EncSeg* → snapshot, then StartDec → SnapVerify → DecSeg*. The byte-exactness of
-/// every derivation the engine delegates to is pinned by the core's Appendix F
-/// vector suites; these tests cover the engine's own guarantees.
+/// every derivation the engine delegates to is pinned by the core's
+/// seal-concrete-01 Appendix D vector suites; these tests cover the engine's own guarantees.
 @Suite("SEAL engine round trips")
 struct SEALRoundTripTests {
 	let plaintexts: [[UInt8]] = [[1, 2, 3], [4, 5], [6, 7, 8, 9]]
@@ -53,7 +53,8 @@ struct SEALRoundTripTests {
 			cek: cek, header: object.header, globalAssociatedData: g)
 
 		// SnapVerify accepts the recorded set (in any order) and every segment opens.
-		try reader.verifySnapshot(object.snapshot!, segments: segments.reversed())
+		try reader.verifySnapshot(
+			object.snapshot!.keyedSnapshot, segments: segments.reversed())
 		for (i, segment) in segments.enumerated() {
 			#expect(try reader.decrypt(segment) == plaintexts[i])
 		}
@@ -62,7 +63,7 @@ struct SEALRoundTripTests {
 		#expect(throws: SEALError.incompleteSegmentSet) {
 			// Dropping the final segment leaves a set whose highest index is not final.
 			try reader.verifySnapshot(
-				object.snapshot!, segments: Array(segments.prefix(2)))
+				object.snapshot!.keyedSnapshot, segments: Array(segments.prefix(2)))
 		}
 		// Division of labor (§4.6/§4.7): the snapshot binds the tag multiset, so a
 		// tag flip fails SnapVerify...
@@ -73,7 +74,8 @@ struct SEALRoundTripTests {
 			position: segments[0].position, nonce: segments[0].nonce,
 			ciphertext: tagCT)
 		#expect(throws: SEALError.snapshotMismatch) {
-			try reader.verifySnapshot(object.snapshot!, segments: tagTampered)
+			try reader.verifySnapshot(
+				object.snapshot!.keyedSnapshot, segments: tagTampered)
 		}
 		// ...while a ciphertext-body flip leaves the tags intact — SnapVerify passes
 		// by design, and per-segment authenticity (the AEAD) rejects the segment.
@@ -83,7 +85,7 @@ struct SEALRoundTripTests {
 		bodyTampered[0] = SealedSegment(
 			position: segments[0].position, nonce: segments[0].nonce,
 			ciphertext: bodyCT)
-		try reader.verifySnapshot(object.snapshot!, segments: bodyTampered)
+		try reader.verifySnapshot(object.snapshot!.keyedSnapshot, segments: bodyTampered)
 		#expect(throws: AEADError.authenticationFailure) {
 			_ = try reader.decrypt(bodyTampered[0])
 		}
@@ -103,7 +105,7 @@ struct SEALRoundTripTests {
 		#expect(throws: SEALError.noSnapshotAuthenticator) {
 			try reader.verifySnapshot([], segments: segments)
 		}
-		// The finality rule is the sole truncation defense (§4.10.2).
+		// The finality rule is the sole truncation defense (raae-04 §4.9.1.2).
 		try reader.verifyFinality(positions: segments.map(\.position))
 		#expect(throws: SEALError.incompleteSegmentSet) {
 			try reader.verifyFinality(
@@ -129,35 +131,24 @@ struct SEALRoundTripTests {
 		let (object, segments) = try author(config, cek: cek)
 		#expect(segments.allSatisfy { $0.nonce == nil })
 		let reader = try config.startDecryption(cek: cek, header: object.header)
-		try reader.verifySnapshot(object.snapshot!, segments: segments)
+		try reader.verifySnapshot(object.snapshot!.keyedSnapshot, segments: segments)
 		for (i, segment) in segments.enumerated() {
 			#expect(try reader.decrypt(segment) == plaintexts[i])
 		}
 	}
 
-	@Test func emptyObjectVerifies() throws {
-		// §4.11.1: an empty object has zero segments and no final segment; the
-		// snapshot covers the empty set.
-		let config = try SEALConfiguration(
-			profile: .readWrite, aeadID: 0x0002, kdfID: 0x0001)
-		let cek = SEALConfiguration.generateCEK()
-		let object = try config.startEncryption(cek: cek).finalize()
-		#expect(object.segmentCount == 0)
-		let reader = try config.startDecryption(cek: cek, header: object.header)
-		try reader.verifySnapshot(object.snapshot!, segments: [])
-	}
-
-	@Test func truncationToEmptyIsUndetectableUnderReadOnlyOnly() throws {
-		// §4.11.1 permits empty objects, so an empty presented set passes the
-		// finality check — under RO (no snapshot) a total truncation is therefore
-		// invisible to the engine, and only the host can know content was expected.
+	@Test func truncationToEmptyIsRejectedUnderBothProfiles() throws {
+		// Without a snapshot an empty set is not a valid object (raae-04 §4.9.1.2), so
+		// a total truncation under RO fails the shape check.
 		let ro = try SEALConfiguration(profile: .readOnly, aeadID: 0x0002, kdfID: 0x0001)
 		let roCEK = SEALConfiguration.generateCEK()
 		let roWriter = try ro.startEncryption(cek: roCEK)
 		_ = try roWriter.encrypt([1], at: SegmentPosition(index: 0, isFinal: true))
 		let roObject = try roWriter.finalize()
 		let roReader = try ro.startDecryption(cek: roCEK, header: roObject.header)
-		try roReader.verifyFinality(positions: [])  // passes: engine cannot know
+		#expect(throws: SEALError.incompleteSegmentSet) {
+			try roReader.verifyFinality(positions: [])
+		}
 
 		// Under RW the snapshot binds n_seg: the same total truncation is caught.
 		let rw = try SEALConfiguration(profile: .readWrite, aeadID: 0x0002, kdfID: 0x0001)
@@ -167,7 +158,7 @@ struct SEALRoundTripTests {
 		let rwObject = try rwWriter.finalize()
 		let rwReader = try rw.startDecryption(cek: rwCEK, header: rwObject.header)
 		#expect(throws: SEALError.snapshotMismatch) {
-			try rwReader.verifySnapshot(rwObject.snapshot!, segments: [])
+			try rwReader.verifySnapshot(rwObject.snapshot!.keyedSnapshot, segments: [])
 		}
 	}
 

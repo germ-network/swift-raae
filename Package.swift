@@ -15,6 +15,8 @@ let package = Package(
 		.library(name: "RAAE", targets: ["RAAE"]),
 		// The high-level engine (recommended): spec-shaped lifecycle API over the core.
 		.library(name: "SEAL", targets: ["SEAL"]),
+		// Reads and writes the SEAL-simple format shipped under draft-02.
+		.library(name: "SEALDraft02", targets: ["SEALDraft02"]),
 	],
 	dependencies: [
 		// 5.0 introduces the span-based KDF/AEAD surface (SE-0447 family) the
@@ -44,16 +46,37 @@ let package = Package(
 				.product(name: "SecretBytes", package: "swift-secret-bytes"),
 			]
 		),
-		.testTarget(
-			name: "RAAETests",
-			dependencies: ["RAAE"],
+		.target(
+			name: "SEALDraft02",
+			dependencies: [
+				"SEAL",
+				"RAAE",
+				.product(name: "Crypto", package: "swift-crypto"),
+			]
+		),
+		// Hex and the Appendix D vectors, shared by every test target. Not a product.
+		.target(
+			name: "TestSupport",
+			dependencies: [
+				"RAAE",
+				.product(name: "Crypto", package: "swift-crypto"),
+			],
+			path: "Tests/TestSupport",
 			resources: [
 				.copy("Vectors")
 			]
 		),
 		.testTarget(
+			name: "RAAETests",
+			dependencies: ["RAAE", "TestSupport"]
+		),
+		.testTarget(
 			name: "SEALTests",
-			dependencies: ["SEAL"],
+			dependencies: ["SEAL", "TestSupport"]
+		),
+		.testTarget(
+			name: "SEALDraft02Tests",
+			dependencies: ["SEALDraft02", "SEAL", "RAAE", "TestSupport"],
 			resources: [
 				.copy("Vectors")
 			]

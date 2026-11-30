@@ -2,26 +2,28 @@ import Crypto
 import Foundation
 import SecretBytes
 
-/// A key derivation function as parameterized by the draft (Table 8), exposing the
-/// single entry point `KDF(protocol_id, label, ikm, info, L)` from §4.3.
+/// A key derivation function as parameterized by the draft (seal-concrete-01 Table 2),
+/// exposing the single entry point `KDF(protocol_id, label, ikm, info, L)` from raae-04
+/// §4.3.
 ///
 /// `ikm` is the derivation's secret input keying material — a single `SymmetricKey`,
 /// since every derivation in the draft mixes exactly one secret — held in zeroizing
 /// storage by the caller. `info` is a *list* of public byte strings; each element is
 /// framed individually by `encode`. Implementations come in two styles — two-step
-/// (HKDF Extract→Expand) and one-step (XOF). Stage 1 ships the HKDF style; TurboSHAKE
-/// lands in Stage 4.
+/// (HKDF Extract→Expand) and one-step (XOF). Only the HKDF style is implemented;
+/// TurboSHAKE-256 has no vetted Swift backend.
 public protocol KeyDerivation: Sendable {
 	/// Output size of the native primitive, in octets (`Nh` in the draft).
 	var outputSize: Int { get }
 
-	/// `kdf_id` from Table 8.
+	/// `kdf_id` from seal-concrete-01 Table 2.
 	var id: UInt16 { get }
 
-	/// `LH(x)` — the over-large-field digest used by framing (§4.3), label `"raAE-LP-v1"`.
+	/// `LH(x)` — the over-large-field digest used by framing (raae-04 §4.3), label
+	/// `"raAE-LP-v1"`.
 	func longHash(_ field: [UInt8]) -> [UInt8]
 
-	/// `KDF(protocol_id, label, ikm, info, L)` (§4.3), returning raw octets. Use this for
+	/// `KDF(protocol_id, label, ikm, info, L)` (raae-04 §4.3), returning raw octets. Use this for
 	/// **non-secret** outputs (commitment, snapshot contributions/tags/masks, `longHash`).
 	func derive(
 		protocolID: [UInt8],
@@ -56,10 +58,11 @@ extension KeyDerivation {
 	}
 }
 
-/// Label for the over-large-field digest `LH` (draft §4.3).
+/// Label for the over-large-field digest `LH` (raae-04 §4.3).
 private let longHashLabel = Bytes.ascii("raAE-LP-v1")
 
-/// Two-step HKDF KDF (draft §4.3, Table 8). Generic over the swift-crypto hash.
+/// Two-step HKDF KDF (raae-04 §4.3.1, seal-concrete-01 Table 2). Generic over the
+/// swift-crypto hash.
 struct HKDFKeyDerivation<H: HashFunction>: KeyDerivation {
 	let id: UInt16
 
@@ -216,11 +219,11 @@ struct HKDFKeyDerivation<H: HashFunction>: KeyDerivation {
 	}
 #endif
 
-/// HKDF-SHA-256, `kdf_id = 0x0001`, `Nh = 32` (Table 8).
+/// HKDF-SHA-256, `kdf_id = 0x0001`, `Nh = 32` (seal-concrete-01 Table 2).
 func makeHKDFSHA256() -> HKDFKeyDerivation<SHA256> { .init(id: 0x0001) }
 
-/// HKDF-SHA-384, `kdf_id = 0x0002`, `Nh = 48` (Table 8).
+/// HKDF-SHA-384, `kdf_id = 0x0002`, `Nh = 48` (seal-concrete-01 Table 2).
 func makeHKDFSHA384() -> HKDFKeyDerivation<SHA384> { .init(id: 0x0002) }
 
-/// HKDF-SHA-512, `kdf_id = 0x0003`, `Nh = 64` (Table 8).
+/// HKDF-SHA-512, `kdf_id = 0x0003`, `Nh = 64` (seal-concrete-01 Table 2).
 func makeHKDFSHA512() -> HKDFKeyDerivation<SHA512> { .init(id: 0x0003) }

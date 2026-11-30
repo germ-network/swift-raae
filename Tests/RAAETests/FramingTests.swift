@@ -2,7 +2,7 @@ import Testing
 
 @testable import RAAE
 
-@Suite("Framing (§4.3)")
+@Suite("Framing (raae-04 §4.3)")
 struct FramingTests {
 	/// A `longHash` that must not be invoked on the literal path.
 	let unusedHash: ([UInt8]) -> [UInt8] = { _ in

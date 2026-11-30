@@ -58,11 +58,15 @@ struct SEALPathEquivalenceTests {
 			}
 			let object = try writer.finalize()
 			let rewriter = try config.resumeWriting(
-				cek: cek, header: object.header, snapshot: object.snapshot!,
+				cek: cek, header: object.header,
+				snapshot: object.snapshot!.keyedSnapshot,
 				segments: segments, usageState: object.usageState)
 			let (replacement, snapshot) = try rewriter.rewrite(
 				[UInt8](repeating: 0xAB, count: 10), replacing: segments[1])
-			return (object.snapshot!, replacement.ciphertext, snapshot)
+			return (
+				object.snapshot!.keyedSnapshot, replacement.ciphertext,
+				snapshot.keyedSnapshot
+			)
 		}
 
 		defer { forceArrayPath = false }

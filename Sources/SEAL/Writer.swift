@@ -8,7 +8,7 @@ extension SEALConfiguration {
 	/// The 32-octet per-object salt is generated internally from the system CSPRNG —
 	/// salt uniqueness is what keeps two objects under one CEK from sharing a key
 	/// schedule — and the returned writer owns every other sharp edge: nonce
-	/// generation, the §5.9 budget (hard caps), snapshot maintenance, and the
+	/// generation, the usage budgets (hard caps), snapshot maintenance, and the
 	/// write-each-index-once discipline.
 	///
 	/// - Parameter globalAssociatedData: the raAE `G` (§4.6) — whole-message
@@ -22,7 +22,7 @@ extension SEALConfiguration {
 			advantageLog2: 32)
 	}
 
-	/// Test seam: a writer with a non-default §5.9 collision-advantage target
+	/// Test seam: a writer with a non-default advantage target
 	/// (larger values shrink the budgets so tests can reach them). The public path
 	/// always uses the draft's `2^-32`.
 	static func startEncryptionForTesting(
@@ -36,8 +36,8 @@ extension SEALConfiguration {
 
 /// The authoring half of the engine: `EncSeg` over an immutable schedule with the
 /// discipline the spec assigns to writers built in — each index written exactly once
-/// (rewrite is the Stage-C rewriter's job, snapshot rebind included), one final
-/// segment which must be the highest index (§4.11.1), hard §5.9 budget caps, and
+/// (in-place rewrite of a `SEAL-RW-v1` object belongs to ``SEALRewriter``, which also rebinds the snapshot), one final
+/// segment which must be the highest index, hard usage-budget caps, and
 /// internal snapshot accounting (the raw accumulator never leaves the writer).
 ///
 /// A mutable reference type and **not** `Sendable`; serialize external access.
@@ -55,13 +55,12 @@ public final class SEALWriter {
 	/// Available immediately: salt and commitment are fixed at `StartEnc`.
 	public let header: SealedObjectHeader
 
-	private let schedule: PayloadSchedule
-	private let budget: UsageBudget
+	private var encryptor: MeteredEncryptor
+	private var schedule: PayloadSchedule { encryptor.schedule }
 	private let snapshotHash: MaskedMultisetHash?
 	/// The raw accumulator, never published — `nil` exactly when there is no
 	/// snapshot authenticator (`SEAL-RO-v1`, `snap_id 0x0000`).
 	private var accumulator: SecretBytes?
-	private var epochCounts: [UInt64: UInt64] = [:]
 	private var written: Set<UInt64> = []
 	private var maxIndex: UInt64?
 	private var finalIndex: UInt64?
@@ -79,10 +78,11 @@ public final class SEALWriter {
 			protocolID: configuration.profile.protocolID, cek: cek,
 			payloadInfo: info, globalAssociatedData: globalAssociatedData)
 		self.configuration = configuration
-		self.schedule = schedule
+		self.encryptor = MeteredEncryptor(
+			schedule: schedule, nonceMode: configuration.nonceMode,
+			advantageLog2: advantageLog2)
 		self.header = SealedObjectHeader(
 			payloadInfo: info, commitment: schedule.commitment)
-		self.budget = schedule.usageBudget(advantageLog2: advantageLog2)
 		if configuration.snapID == SnapID.maskedMultisetHash {
 			let hash = MaskedMultisetHash(schedule: schedule)
 			self.snapshotHash = hash
@@ -110,35 +110,11 @@ public final class SEALWriter {
 			throw SEALError.duplicateFinalSegment(
 				existing: existing, new: position.index)
 		}
-		// §5.9: hard per-epoch-key cap. Per-segment caps are structural here — each
-		// index is written exactly once.
-		let epoch = position.index >> schedule.payloadInfo.epochLength
-		let nextCount = (epochCounts[epoch] ?? 0) + 1
-		if exceedsBudget(nextCount, limitLog2: budget.perEpochKeyLog2) {
-			throw SEALError.epochBudgetExceeded(
-				epochIndex: epoch, limitLog2: budget.perEpochKeyLog2)
-		}
+		// Each index is written exactly once, which is the per-segment discipline; the
+		// encryptor adds the per-epoch-key cap and the object workload.
+		let segment = try encryptor.encrypt(
+			plaintext, at: position, associatedData: associatedData)
 
-		let segment: SealedSegment
-		switch configuration.nonceMode {
-		case .random:
-			let (nonce, ct) = try Segment.encryptRandom(
-				schedule: schedule, position: position,
-				associatedData: associatedData, plaintext: plaintext,
-				nonce: Segment.freshNonce(for: schedule.aead))
-			segment = SealedSegment(position: position, nonce: nonce, ciphertext: ct)
-		case .derived:
-			// The unmetered core seam: this writer *is* the meter (the
-			// write-each-index-once set above), which is what licenses the
-			// write-once non-MRAE pairing (§4.5.3.2).
-			let ct = try Segment.encryptDerivedUnmetered(
-				schedule: schedule, position: position,
-				associatedData: associatedData, plaintext: plaintext)
-			segment = SealedSegment(position: position, nonce: nil, ciphertext: ct)
-		}
-
-		// Commit state only after the encryption succeeded.
-		epochCounts[epoch] = nextCount
 		written.insert(position.index)
 		maxIndex = max(maxIndex ?? position.index, position.index)
 		if position.isFinal { finalIndex = position.index }
@@ -152,10 +128,14 @@ public final class SEALWriter {
 		return segment
 	}
 
-	/// Complete the object: enforce the §4.11.1 finality shape (a non-empty object's
-	/// unique final segment is its highest index; an empty object has none) and, under
-	/// `SEAL-RW-v1`, publish the snapshot over the recorded set. The writer is
+	/// Complete the object: enforce the finality shape (a non-empty object's unique
+	/// final segment is its highest index, and its indices are exactly `0..n_seg-1`) and,
+	/// under `SEAL-RW-v1`, publish the snapshot over the recorded set. The writer is
 	/// single-use; further calls throw.
+	///
+	/// - Throws: ``SEALError/malformedFinality(finalIndex:maxIndex:)`` when the highest
+	///   index is not final; ``SEALError/incompleteSegmentSet`` for a gap below it;
+	///   ``SEALError/emptyImmutableObject`` for no segments under `SEAL-RO-v1`.
 	public func finalize() throws -> SealedObject {
 		guard !finalized else { throw SEALError.alreadyFinalized }
 		if let maxIndex {
@@ -163,22 +143,27 @@ public final class SEALWriter {
 				throw SEALError.malformedFinality(
 					finalIndex: finalIndex, maxIndex: maxIndex)
 			}
+			guard UInt64(written.count) - 1 == maxIndex else {
+				throw SEALError.incompleteSegmentSet
+			}
+		} else if snapshotHash == nil {
+			throw SEALError.emptyImmutableObject
 		}
 		finalized = true
-		let snapshot: [UInt8]?
+		let snapshot: SEALSnapshot?
 		if let hash = snapshotHash, let current = accumulator {
-			snapshot = hash.snapshotValue(
+			let state = hash.publishedState(
 				segmentCount: UInt64(written.count),
 				accumulator: current.withUnsafeBytes { Array($0) })
+			snapshot = SEALSnapshot(
+				keyedSnapshot: state.keyedSnapshot,
+				wrappedAccumulator: state.wrappedAccumulator)
 		} else {
 			snapshot = nil
 		}
 		return SealedObject(
 			header: header, snapshot: snapshot, segmentCount: UInt64(written.count),
-			usageState: SEALUsageState(
-				epochCounts: epochCounts,
-				segmentWrites: Dictionary(
-					uniqueKeysWithValues: written.map { ($0, UInt64(1)) })))
+			usageState: encryptor.usageState)
 	}
 }
 
@@ -187,11 +172,4 @@ func exceedsBudget(_ count: UInt64, limitLog2: Int) -> Bool {
 	if limitLog2 >= 64 { return false }
 	if limitLog2 < 0 { return true }
 	return count > (UInt64(1) << UInt64(limitLog2))
-}
-
-func xor(_ lhs: [UInt8], _ rhs: [UInt8]) -> [UInt8] {
-	precondition(lhs.count == rhs.count)
-	var out = lhs
-	for i in out.indices { out[i] ^= rhs[i] }
-	return out
 }

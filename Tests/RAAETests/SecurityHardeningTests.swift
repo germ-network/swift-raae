@@ -52,7 +52,8 @@ struct SecurityHardeningTests {
 	}
 
 	// MARK: H2 — derived nonce mode requires an MRAE AEAD under a rewritable profile.
-	// (§4.5.3.2 confines the non-MRAE pairing to write-once profiles; the SEAL-RO-v1
+	// (raae-04 §4.5.3.2 confines the non-MRAE pairing to write-once or append-only
+	// profiles; the SEAL-RO-v1
 	// relaxation is covered by WriteOnceProfileTests. `makeSchedule` uses the mutable
 	// profile, so the strict gate applies here.)
 

@@ -1,0 +1,65 @@
+{
+	"name": "D.17.1 Two Segment, AES-256-GCM-SIV, HKDF-SHA-256, 65536 (Rewrite)",
+	"source": "draft-sullivan-seal-concrete-01 Appendix D.17.1; transcribed from the published text",
+	"derived_fields": [
+		"snapshot.wrapped_acc_hex",
+		"rewrite_segment_0.new_wrapped_acc_hex"
+	],
+	"protocol_id": "SEAL-RW-v1",
+	"cek_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"payload_info": {
+		"aead_id": 31,
+		"segment_max": 65536,
+		"kdf_id": 1,
+		"snap_id": 1,
+		"segment_commitment": 0,
+		"nonce_mode": 1,
+		"epoch_length": 0,
+		"salt_hex": "0404040404040404040404040404040404040404040404040404040404040404"
+	},
+	"schedule": {
+		"commitment_hex": "82574d5980c62d4a331ef006e2e2f081be81d9dc32be60be6224a5efdc78805e",
+		"payload_key_hex": "7c38a1f14a04024e9d9d2aad57e01422a3284d4489ab8eaa3b84a7829b5216a4",
+		"snap_key_hex": "19eae9f0849b5f1849d8a36dd6c0bf9c319f94b653f4b3ac1e7133fa8db64ef4",
+		"nonce_base_hex": "d0d4562a7249b035821acd2f"
+	},
+	"segments": [
+		{
+			"index": 0,
+			"is_final": 0,
+			"nonce_hex": "d0d4562a7249b035821acd2f",
+			"segment_key_hex": "0727cdd2fd3b3bbbfb90eb4a7233acf7c4bac5fbaa11029c96e4c40023d71ca5",
+			"segment_aad_hex": "",
+			"ciphertext_hex": "76331d2cb099dbb6fd3b3684",
+			"tag_hex": "b13c9eb8f92686a4e19c66146418ab45",
+			"contrib_hex": "86c55cbb773f15358770f5e05928d0d5eca971066ac7fa933ade7d67860dde2a"
+		},
+		{
+			"index": 1,
+			"is_final": 1,
+			"nonce_hex": "d0d4562a7249b035821acd2c",
+			"segment_key_hex": "67ee8f3ea6bbb4a1878921e0ea5cfdec032adf44a243da620e3845c53add5d73",
+			"segment_aad_hex": "",
+			"ciphertext_hex": "2d4a7e360bbcf0d36d2922f2d3e90637771e2ea0",
+			"tag_hex": "df7bbecbbb144bca9fbcb4a41923f18e",
+			"contrib_hex": "2f0b945691522f24d96ab65cbaaa06827cc9fbad49571946d3b6491a6ee2e981"
+		}
+	],
+	"snapshot": {
+		"accumulator_hex": "a9cec8ede66d3a115e1a43bce382d65790608aab2390e3d5e968347de8ef37ab",
+		"snap_acc_hex": "c9ac169402f3121c28b7b90ef4435a987582858b2145bc88cd4ac4a090cbd52e",
+		"wrapped_acc_hex": "b7955c131c2ef44aa859f0dd0d9a57a2d9d8cd04c5fdc48f31433da44056fb03"
+	},
+	"rewrite_segment_0": {
+		"is_final": 0,
+		"new_plaintext_hex": "52657772697474656e205345414c207365676d656e74",
+		"new_nonce_hex": "d0d4562a7249b035821acd2f",
+		"new_ciphertext_hex": "95e420d047cbf2d4f2e61cf7c49a125ca34eac782914",
+		"new_tag_hex": "933909c1f14be99ed92db7f4c4c2d378",
+		"new_contrib_hex": "af24901123a931742d0d8a93641aba65d8496745f529b055807e2f9eb8ba38f7",
+		"acc_delta_hex": "29e1ccaa54962441aa7d7f733d326ab034e016439fee4ac6baa052f93eb7e6dd",
+		"new_accumulator_hex": "802f0447b2fb1e50f4673ccfdeb0bce7a4809ce8bc7ea91353c86684d658d176",
+		"new_snap_acc_hex": "1c2de652b504fffa4fec0394aa11995258744dccfea4127612eaa120c6098a0f",
+		"new_wrapped_acc_hex": "979849aa4fe73d44b58abeff7b2ec157f12f4b18a397fdfaf32ef7a39f8334aa"
+	}
+}

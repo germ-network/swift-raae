@@ -1,6 +1,7 @@
 import Crypto
-// NOTE: plain (non-@testable) import — this exercises only the public surface, so it
-// fails to compile if the engine isn't actually usable by an external consumer.
+// NOTE: plain (non-@testable) import — internal symbols stay out of reach, so this
+// fails to compile if the schedule and segment API isn't usable by an external
+// consumer. Package-level symbols (snapshot production) are reachable in-package.
 import RAAE
 import Testing
 
@@ -49,7 +50,7 @@ struct PublicAPITests {
 			tagSet.append((UInt64(i), Array(ct.suffix(schedule.aead.tagLength))))
 		}
 
-		let snapshot = hash.snapshotValue(
+		let snapshot = hash.keyedSnapshot(
 			segmentCount: UInt64(messages.count),
 			accumulator: hash.accumulator(segments: tagSet))
 		#expect(hash.verify(snapshot: snapshot, segments: tagSet))

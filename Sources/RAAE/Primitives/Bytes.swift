@@ -1,7 +1,7 @@
 import Foundation
 
 /// Big-endian fixed-width integer encodings used throughout the wire format and the
-/// KDF framing (`uint16`/`uint32` in the draft, §2.2).
+/// KDF framing (`uint16`/`uint32` in raae-04 §2.2).
 enum Bytes {
 	/// `uint16(x)` — big-endian 2-octet encoding.
 	static func uint16(_ value: Int) -> [UInt8] {

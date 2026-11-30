@@ -1,0 +1,41 @@
+{
+	"name": "D.5 Single Segment, ChaCha20-Poly1305, HKDF-SHA-256, 16384",
+	"source": "draft-sullivan-seal-concrete-01 Appendix D.5; transcribed from the published text",
+	"derived_fields": [
+		"snapshot.wrapped_acc_hex"
+	],
+	"protocol_id": "SEAL-RW-v1",
+	"cek_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"payload_info": {
+		"aead_id": 29,
+		"segment_max": 16384,
+		"kdf_id": 1,
+		"snap_id": 1,
+		"segment_commitment": 0,
+		"nonce_mode": 0,
+		"epoch_length": 16,
+		"salt_hex": "0404040404040404040404040404040404040404040404040404040404040404"
+	},
+	"schedule": {
+		"commitment_hex": "f4fe69fb8cbdd13e5350efbe556eec72f8a15bf6b82d1cfa8d5766537798be6e",
+		"payload_key_hex": "f3cc064929b3360130fe81ada4cf05048ed7597e38b3f352066af1cb253a0448",
+		"snap_key_hex": "a27457c2d4a08a79ec251370565185438eef13d7ccb19f568199e16b05ccc40a"
+	},
+	"segments": [
+		{
+			"index": 0,
+			"is_final": 1,
+			"nonce_hex": "030303030303030303030303",
+			"segment_key_hex": "5ce1508680ee611d4688d906b0a177c95b976e445653d96a2f32eac0b5f3d647",
+			"segment_aad_hex": "00095345414c2d4441544100080000000000000000000101",
+			"ciphertext_hex": "380e5c6dfefe7fa9ef0c984b",
+			"tag_hex": "4be0f9482fe889b5875a0abf520ecac8",
+			"contrib_hex": "88dc23a7bf62deece26e9701d0c45b017614863581f6bb061353d362fae86004"
+		}
+	],
+	"snapshot": {
+		"accumulator_hex": "88dc23a7bf62deece26e9701d0c45b017614863581f6bb061353d362fae86004",
+		"snap_acc_hex": "66958e1b459d872ee1cb648f38998faf822954c178d8a5b45866266e33abf563",
+		"wrapped_acc_hex": "017dc8c2099e562ef9ea55fc8bd286cd8f5ae186b263c48761b2c4c5b3000ee6"
+	}
+}

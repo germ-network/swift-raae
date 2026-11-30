@@ -3,7 +3,7 @@ import Testing
 
 @testable import RAAE
 
-@Suite("AEAD (§4.8, Table 7)")
+@Suite("AEAD (raae-04 §4.8, seal-concrete-01 Table 1)")
 struct AEADTests {
 	static let suites: [(String, any AEAD)] = [
 		("AES-256-GCM", AES256GCM()),

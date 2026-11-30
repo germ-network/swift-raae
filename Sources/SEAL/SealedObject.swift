@@ -1,6 +1,6 @@
 import RAAE
 
-/// The public, storable per-object values fixed at `StartEnc` (§3.2): the
+/// The public, storable per-object values fixed at `StartEnc` (raae-04 §3.2): the
 /// `payload_info` (which carries the per-object salt) and the commitment. Neither is
 /// secret; both are needed to start decryption. The raAE `G` is deliberately absent —
 /// it is never stored (§4.6); the decryptor re-supplies it from application context.
@@ -19,7 +19,8 @@ public struct SealedObjectHeader: Equatable, Sendable {
 }
 
 /// One encrypted segment as the engine emits and consumes it. The host owns
-/// placement/serialization (§2.1; the §4.11 layouts are informative).
+/// placement/serialization (raae-04 §2.1; seal-concrete-01 §4 says the construction
+/// "mandates none" of its layouts).
 public struct SealedSegment: Equatable, Sendable {
 	public let position: SegmentPosition
 	/// The stored per-segment nonce: `Nn` octets in random nonce mode, `nil` in
@@ -40,8 +41,9 @@ public struct SealedSegment: Equatable, Sendable {
 	}
 }
 
-/// The §5.9.5 usage counters: how many encryptions each epoch key and each segment
-/// has absorbed. Host-private accounting, not part of the stored object — persist it
+/// The usage counters: how many encryptions each epoch key has absorbed and, for
+/// derived-nonce MRAE objects, the accounted blocks at each segment index. Host-private
+/// accounting, not part of the stored object — persist it
 /// alongside a `SEAL-RW-v1` object that may be rewritten later, and hand it back to
 /// ``SEALConfiguration/resumeWriting(cek:header:snapshot:segments:usageState:globalAssociatedData:)``
 /// so the budgets survive the freeze. Losing it means the object must stay frozen
@@ -50,14 +52,34 @@ public struct SealedSegment: Equatable, Sendable {
 public struct SEALUsageState: Equatable, Sendable {
 	/// Encryptions per epoch index (`index >> epoch_length`).
 	public var epochCounts: [UInt64: UInt64]
-	/// Encryptions per segment index (the §5.9.7.4 hot-rewrite pool in derived mode).
-	public var segmentWrites: [UInt64: UInt64]
+	/// Derived-nonce MRAE only: accounted blocks per segment index, each index being
+	/// one (epoch key, nonce) pair. Their sum is `L_obj` and their maximum `B_obj`
+	/// (raae-04 §5.8.7.4).
+	public var pairBlocks: [UInt64: UInt64]
 
 	public init(
-		epochCounts: [UInt64: UInt64] = [:], segmentWrites: [UInt64: UInt64] = [:]
+		epochCounts: [UInt64: UInt64] = [:], pairBlocks: [UInt64: UInt64] = [:]
 	) {
 		self.epochCounts = epochCounts
-		self.segmentWrites = segmentWrites
+		self.pairBlocks = pairBlocks
+	}
+}
+
+/// The masked multiset hash's published state for one segment set.
+///
+/// `SnapVerify` and ``SEALConfiguration/resumeWriting(cek:header:snapshot:segments:usageState:globalAssociatedData:)``
+/// need only ``keyedSnapshot``. A host stores ``wrappedAccumulator`` as the layout's
+/// aux region, so that any implementation can update the snapshot without
+/// re-reading every tag.
+public struct SEALSnapshot: Equatable, Sendable {
+	/// `Nh` octets.
+	public let keyedSnapshot: [UInt8]
+	/// `Nh` octets: `acc XOR acc_mask(n_seg, keyedSnapshot)`.
+	public let wrappedAccumulator: [UInt8]
+
+	public init(keyedSnapshot: [UInt8], wrappedAccumulator: [UInt8]) {
+		self.keyedSnapshot = keyedSnapshot
+		self.wrappedAccumulator = wrappedAccumulator
 	}
 }
 
@@ -65,12 +87,12 @@ public struct SEALUsageState: Equatable, Sendable {
 /// segments themselves.
 public struct SealedObject: Equatable, Sendable {
 	public let header: SealedObjectHeader
-	/// The published snapshot value (`wrapped_acc || snapshot_tag`, §4.7.4) under
-	/// `SEAL-RW-v1`; `nil` under `SEAL-RO-v1` (no snapshot authenticator runs).
-	public let snapshot: [UInt8]?
+	/// The published snapshot state under `SEAL-RW-v1`; `nil` under `SEAL-RO-v1` (no
+	/// snapshot authenticator runs).
+	public let snapshot: SEALSnapshot?
 	/// `n_seg` — the number of segments written.
 	public let segmentCount: UInt64
-	/// The §5.9.5 counters at finalize — persist alongside a rewritable object (see
+	/// The usage counters at finalize — persist alongside a rewritable object (see
 	/// ``SEALUsageState``); irrelevant for `SEAL-RO-v1`, which never rewrites.
 	public let usageState: SEALUsageState
 }

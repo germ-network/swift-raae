@@ -2,7 +2,8 @@ import Crypto
 import Foundation
 import SecretBytes
 
-/// A segment's position: its index and whether it is the final segment (§4.4).
+/// A segment's position: its index and whether it is the final segment: raae-04 §3.2's
+/// position identifier `p = (i, b)`.
 public struct SegmentPosition: Equatable, Sendable {
 	public var index: UInt64
 	public var isFinal: Bool
@@ -13,7 +14,7 @@ public struct SegmentPosition: Equatable, Sendable {
 	}
 }
 
-/// Per-segment encryption/decryption (draft §4.4.2 AAD + §4.8), for both the random and
+/// Per-segment encryption/decryption (raae-04 §4.4.2 AAD + §4.8), for both the random and
 /// derived nonce modes. Derived mode binds the index/is_final into the nonce rather than
 /// the AAD.
 public enum Segment {
@@ -26,13 +27,14 @@ public enum Segment {
 		/// schedule's mode is derived).
 		case missingNonceBase
 		/// The operation's nonce mode does not match the schedule's committed
-		/// `nonce_mode` (§4.4) — e.g. a random-mode encrypt on a derived-mode schedule.
+		/// `nonce_mode` (§4.4.1) — e.g. a random-mode encrypt on a derived-mode schedule.
 		/// Segments must be produced and consumed in the committed mode; mixing modes
 		/// under one schedule would emit objects that contradict their `payload_info`.
 		case nonceModeMismatch(scheduleMode: PayloadInfo.NonceMode)
 		/// Derived nonce mode needs `index < 2^63` so `(i<<1)|is_final` fits the
-		/// 64-bit value XORed into the nonce (§4.5.3); a larger index would silently
-		/// drop its top bit and collide with `index − 2^63`.
+		/// 64-bit value XORed into the nonce (§4.5.3.2: "i MUST be less than 2^63");
+		/// a larger index would silently drop its top bit and collide with
+		/// `index − 2^63`.
 		case indexTooLargeForDerivedMode(UInt64)
 		/// Derived-mode encryption on a write-once (`SEAL-RO-v1`) schedule with a
 		/// non-MRAE AEAD must go through ``PayloadEncryptor``: the §4.5.3.2 discipline
@@ -41,15 +43,14 @@ public enum Segment {
 		/// AES-GCM / ChaCha20-Poly1305 (keystream reuse and forgeability).
 		case writeOnceRequiresMeteredEncryptor
 		/// The segment plaintext (on decrypt: the plaintext length implied by
-		/// `len(ct||tag) − Nt`) exceeded the schedule's `segment_max` (§4.4). Enforced on
-		/// both paths: the §5.9.7.4 per-segment budget assumes at most `segment_max`
-		/// octets per segment, so an oversized segment would silently weaken the metered
-		/// data-volume bound.
+		/// `len(ct||tag) − Nt`) exceeded the schedule's `segment_max` (§4.2.1). Enforced on
+		/// both paths: the usage budgets assume at most `segment_max` octets per segment,
+		/// so an oversized segment would silently weaken the metered data-volume bound.
 		case exceedsSegmentMax(length: Int, segmentMax: UInt32)
 	}
 
 	/// Reject an operation whose nonce mode differs from the schedule's committed
-	/// `nonce_mode` (§4.4).
+	/// `nonce_mode` (§4.4.1).
 	private static func checkNonceMode(
 		_ expected: PayloadInfo.NonceMode, schedule: PayloadSchedule
 	) throws {
@@ -59,7 +60,7 @@ public enum Segment {
 		}
 	}
 
-	/// Reject a segment longer than the schedule's `segment_max` (§4.4). `length` is the
+	/// Reject a segment longer than the schedule's `segment_max` (§4.2.1). `length` is the
 	/// plaintext length (on decrypt, implied by the ciphertext length minus `Nt`).
 	private static func checkSegmentMax(length: Int, schedule: PayloadSchedule) throws {
 		guard length <= schedule.payloadInfo.segmentMax else {
@@ -68,7 +69,7 @@ public enum Segment {
 		}
 	}
 
-	/// `segment_aad(i, is_final, A_i)` for the random nonce mode (§4.4.2, Table 2).
+	/// `segment_aad(i, is_final, A_i)` for the random nonce mode (§4.4.2, Table 3).
 	///
 	/// `kdf` supplies the framing's over-large-field digest (`LH`); it matters only when
 	/// `associatedData` exceeds 65534 octets, but omitting it there would silently
@@ -87,14 +88,14 @@ public enum Segment {
 		return Framing.encode(elements, longHash: kdf.longHash)
 	}
 
-	/// `segment_aad(i, is_final, A_i)` for derived nonce mode (§4.4.2, Table 2): index
+	/// `segment_aad(i, is_final, A_i)` for derived nonce mode (§4.4.2, Table 3): index
 	/// and finality are bound in the nonce, so the AAD is empty unless `A_i` is present.
 	public static func aadDerivedMode(associatedData: [UInt8], kdf: KeyDerivation) -> [UInt8] {
 		if associatedData.isEmpty { return [] }
 		return Framing.encode([Label.aadLabel, associatedData], longHash: kdf.longHash)
 	}
 
-	/// `nonce(i) = nonce_base XOR ((i<<1)|is_final)` (§4.5.3): the value is encoded as a
+	/// `nonce(i) = nonce_base XOR ((i<<1)|is_final)` (§4.5.3.2): the value is encoded as a
 	/// big-endian integer right-aligned to (and XORed into) the low octets of `nonce_base`.
 	///
 	/// `nonce_base` is read straight out of its zeroizing `SecretBytes` and never retained:
@@ -196,7 +197,7 @@ public enum Segment {
 	}
 
 	/// The unmetered derived-mode encryption core. `package`-scoped: the SEAL writer
-	/// calls this after enforcing its write-each-index-once discipline and the §5.9
+	/// calls this after enforcing its write-each-index-once discipline and its usage
 	/// budget — the metering is what licenses the write-once non-MRAE pairing; every
 	/// external caller goes through
 	/// ``encryptDerived(schedule:position:associatedData:plaintext:)``, which gates it.

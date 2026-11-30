@@ -2,15 +2,16 @@ import Crypto
 import Foundation
 import SecretBytes
 
-/// The payload schedule (draft §4.5.1–4.5.2): the keys derived deterministically from
+/// The payload schedule (draft-sullivan-cfrg-raae-04 §4.5.1–4.5.2; bare section numbers
+/// in this file are raae-04's): the keys derived deterministically from
 /// the CEK and `payload_info`. Holds the resolved suite backends for the message.
 ///
 /// The derived **secret** keys (`payloadKey`, `snapKey`, `nonceBase`, and per-segment
-/// keys) are deliberately *not* on the public surface — the draft (§5.8) treats them as
+/// keys) are deliberately *not* on the public surface — the draft treats them as
 /// never exposed through any public API — and are held as zeroizing `SymmetricKey` /
 /// `SecretBytes` values so they are scrubbed when the *last reference* to the key is
 /// released (so on a `startDecrypt` mismatch, dropping the rejected schedule satisfies
-/// the §4.6 SHOULD to zeroize derived key material — callers must not retain it). The
+/// §4.9.1.2's "SHOULD zeroize derived key material" — callers must not retain it). The
 /// `commitment` is a public authenticator, not a secret.
 public struct PayloadSchedule {
 	public let protocolID: [UInt8]
@@ -22,23 +23,24 @@ public struct PayloadSchedule {
 	/// (§4.6). Length defaults to `Nh`. `G` is bound only here — never stored, supplied
 	/// by the decryptor from application context.
 	public let commitment: [UInt8]
-	/// Root key for per-segment (epoch) key derivation. Internal; never vended raw (§5.8).
+	/// Root key for per-segment (epoch) key derivation. Internal; never vended raw.
 	let payloadKey: SymmetricKey
-	/// Snapshot authenticator key (`acc_key`). Internal; never vended raw (§5.8).
+	/// Snapshot authenticator key (`snap_key`). Internal; never vended raw (raae-04 §5.7:
+	/// "not exposed through the interface").
 	let snapKey: SymmetricKey
-	/// Base nonce for derived mode; `nil` in random mode. Internal (§5.8). The draft
+	/// Base nonce for derived mode; `nil` in random mode. Internal. The draft
 	/// treats this as a *nonce*, not a key — it is never passed to a key-taking API —
 	/// so it is held as zeroizing `SecretBytes` rather than `SymmetricKey`.
 	let nonceBase: SecretBytes?
 
 	/// Whether this schedule's protocol ID selects the write-once profile
-	/// (`SEAL-RO-v1`, §4.10.2): every segment is encrypted exactly once and never
+	/// (`SEAL-RO-v1`, seal-concrete-01 §3.2, Table 5): every segment is encrypted exactly once and never
 	/// rewritten. This is what licenses derived nonce mode with a non-MRAE AEAD
 	/// (§4.5.3.2) — the SEAL product's writer enforces the discipline structurally
 	/// for a single live writer.
 	public var isWriteOnceProfile: Bool { protocolID == ProtocolID.immutable }
 
-	/// Minimum commitment length (§4.6). At this 16-octet draft floor the
+	/// Minimum commitment length (§4.2.3: "at least 16"). At this 16-octet floor the
 	/// key-committing property has only ~2^64 collision resistance — a multi-key
 	/// adversary searching for two CEKs sharing one commitment works at the birthday
 	/// bound of the truncated output. Keep the default full-`Nh` commitment unless an
@@ -53,22 +55,25 @@ public struct PayloadSchedule {
 		min(255 * kdf.outputSize, Framing.maxLiteralLength)
 	}
 
-	/// The draft fixes the CEK at 32 octets (§4.5).
+	/// The draft fixes the CEK at 32 octets (§4.2.4).
 	public static let cekLength = 32
 
 	public enum ScheduleError: Error, Equatable {
 		case unsupportedAEAD(UInt16)
 		case unsupportedKDF(UInt16)
-		/// `snap_id` was not a known Table-9 code point (``SnapID``). Unknown values are
-		/// rejected like unknown `aead_id`/`kdf_id` — the field is committed into the
-		/// KDF, so silently accepting one would bind parameters this build cannot honor.
+		/// `snap_id` was not a known code point (seal-concrete-01 Table 3, ``SnapID``).
+		/// Unknown values are rejected like unknown `aead_id`/`kdf_id` — the field is
+		/// committed into the KDF, so silently accepting one would bind parameters this
+		/// build cannot honor.
 		case unsupportedSnapID(UInt16)
 		/// The `(nonce_mode, snap_id)` tuple is not valid for the named profile
-		/// (§4.10.2, Table 13): `SEAL-RW-v1` requires `snap_id 0x0001` (random nonce,
-		/// or derived with an MRAE AEAD); `SEAL-RO-v1` pins derived nonce +
-		/// `snap_id 0x0000`. An encryptor MUST set a valid tuple and a decryptor MUST
-		/// reject an invalid one. Unknown protocol IDs carry their own profile rules
+		/// (seal-concrete-01 §3.2, Table 5): `SEAL-RW-v1` requires a snapshot
+		/// authenticator, and a derived nonce under it needs an MRAE AEAD; `SEAL-RO-v1`
+		/// requires derived nonce mode and admits `snap_id 0x0000` or `0x0001`. An
+		/// encryptor MUST set a valid tuple and a decryptor MUST reject an invalid one. Unknown protocol IDs carry their own profile rules
 		/// and are not constrained here.
+		/// Also thrown, carrying the object's own tuple, when the package-only draft-02
+		/// revision is asked for anything but the shipped `SEAL-simple` row.
 		case invalidProfileTuple(nonceMode: PayloadInfo.NonceMode, snapID: UInt16)
 		case commitmentTooShort(Int)
 		/// Commitment length exceeded what the KDF can emit / the framing can encode
@@ -85,6 +90,10 @@ public struct PayloadSchedule {
 		/// derived nonce is used exactly once; unknown protocol IDs are treated as
 		/// rewritable (strict).
 		case derivedModeRequiresMRAE(UInt16)
+		/// A protocol ID that names a SEAL profile this package does not implement
+		/// (`SEAL-AO-v1`). Rejected rather than treated as unknown, so that none of its
+		/// objects is accepted under rules looser than its own.
+		case unsupportedProtocolID([UInt8])
 	}
 
 	/// Failures of the §4.6 commitment check. Kept distinct from ``ScheduleError``
@@ -126,6 +135,10 @@ public struct PayloadSchedule {
 		commitmentLength: Int? = nil
 	) throws {
 		try payloadInfo.validate()
+		guard protocolID != ProtocolID.appendOnly else {
+			throw ScheduleError.unsupportedProtocolID(protocolID)
+		}
+		try Self.requireRevisionRow(protocolID: protocolID, payloadInfo: payloadInfo)
 		guard cek.bitCount == Self.cekLength * 8 else {
 			throw ScheduleError.invalidCEKLength(cek.bitCount / 8)
 		}
@@ -139,22 +152,22 @@ public struct PayloadSchedule {
 			throw ScheduleError.unsupportedSnapID(payloadInfo.snapID)
 		}
 		// Derived nonce mode fixes each segment's nonce, so a rewrite would reuse it.
-		// §4.5.3.2: with a non-MRAE AEAD the mode MUST be confined to a write-once
-		// profile. Permit the pairing only under SEAL-RO-v1 (each segment encrypted
-		// exactly once); any other protocol ID — including unknown ones — stays strict.
+		// §4.5.3.2: with a non-MRAE AEAD the mode "MUST be confined to a profile whose
+		// discipline never re-encrypts" a segment. Permit the pairing only under
+		// SEAL-RO-v1 (each segment encrypted exactly once); any other protocol ID —
+		// including unknown ones — stays strict.
 		let isWriteOnce = protocolID == ProtocolID.immutable
 		guard !(payloadInfo.nonceMode == .derived && !aead.isMRAE && !isWriteOnce) else {
 			throw ScheduleError.derivedModeRequiresMRAE(payloadInfo.aeadID)
 		}
-		// §4.10.2 Table 13: the named profiles admit only certain (nonce_mode,
-		// snap_id) tuples — SEAL-RO-v1 pins derived + snap none (write-once; the
-		// finality bit is the truncation signal), SEAL-RW-v1 requires the masked
-		// multiset hash so every rewritable object carries whole-object integrity.
-		// A decryptor MUST reject an invalid tuple; unknown protocol IDs define
-		// their own profile rules and are not constrained here.
+		// seal-concrete-01 §3.2, Table 5: SEAL-RO-v1 is derived-nonce with any snap_id
+		// (write-once), SEAL-RW-v1 forbids the null snapshot so every rewritable object
+		// carries whole-object integrity. A decryptor "MUST reject any object whose
+		// tuple is not" valid; unknown protocol IDs define their own profile rules and
+		// are not constrained here. The snap_ids themselves are limited to the known
+		// set above.
 		if isWriteOnce {
-			guard payloadInfo.nonceMode == .derived, payloadInfo.snapID == SnapID.none
-			else {
+			guard payloadInfo.nonceMode == .derived else {
 				throw ScheduleError.invalidProfileTuple(
 					nonceMode: payloadInfo.nonceMode, snapID: payloadInfo.snapID
 				)
@@ -198,7 +211,7 @@ public struct PayloadSchedule {
 			protocolID: protocolID, label: Label.payloadKey,
 			ikm: cek, info: info, outputLength: aead.keyLength)
 		self.snapKey = kdf.deriveKey(
-			protocolID: protocolID, label: Label.accKey,
+			protocolID: protocolID, label: Label.snapKey,
 			ikm: cek, info: info, outputLength: kdf.outputSize)
 		if payloadInfo.nonceMode == .derived {
 			self.nonceBase = try SecretBytes(
@@ -210,7 +223,29 @@ public struct PayloadSchedule {
 		}
 	}
 
-	/// Verify a published commitment against this schedule's, in constant time (§4.6).
+	/// The package-only draft-02 revision is valid for the shipped `SEAL-simple` row
+	/// alone: `SEAL-RO-v1`, `segment_max` 65536, derived nonce, epoch_length 32,
+	/// `snap_id 0x0000`, any cipher suite. The current revision has no such limit.
+	/// This is the one statement of that rule; the engine applies it when a
+	/// configuration changes revision, before any key is derived.
+	///
+	/// - Throws: ``ScheduleError/invalidProfileTuple(nonceMode:snapID:)`` carrying the
+	///   object's own tuple.
+	package static func requireRevisionRow(protocolID: [UInt8], payloadInfo: PayloadInfo)
+		throws
+	{
+		guard payloadInfo.wireRevision == .draft02SealSimple else { return }
+		guard protocolID == ProtocolID.immutable, payloadInfo.segmentMax == 65536,
+			payloadInfo.nonceMode == .derived, payloadInfo.epochLength == 32,
+			payloadInfo.snapID == SnapID.none
+		else {
+			throw ScheduleError.invalidProfileTuple(
+				nonceMode: payloadInfo.nonceMode, snapID: payloadInfo.snapID)
+		}
+	}
+
+	/// Verify a published commitment against this schedule's, in constant time (§4.6; §6.10
+	/// requires the comparison be constant-time).
 	///
 	/// A reader **MUST** call this (or obtain the schedule via ``startDecrypt(protocolID:cek:payloadInfo:publishedCommitment:expectedCommitmentLength:globalAssociatedData:)``)
 	/// and abandon decryption on a throw — a mismatch means the wrong CEK or parameters and
@@ -269,7 +304,7 @@ public struct PayloadSchedule {
 	}
 
 	/// `segment_key(i) = KDF(protocol_id, "epoch_key", [payload_key], [uint64(i >> r)], Nk)` (§4.5.2).
-	/// Returns a zeroizing `SymmetricKey`; internal, never vended raw (§5.8).
+	/// Returns a zeroizing `SymmetricKey`; internal, never vended raw.
 	func segmentKey(index: UInt64) -> SymmetricKey {
 		let epochIndex = index >> payloadInfo.epochLength
 		return kdf.deriveKey(

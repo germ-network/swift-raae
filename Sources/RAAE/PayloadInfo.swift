@@ -1,14 +1,15 @@
 import Foundation
 
-/// Per-message parameters bound into the key schedule (draft §4.4, payload_info).
+/// Per-message parameters bound into the key schedule (draft-sullivan-cfrg-raae-04
+/// §4.4.1, payload_info).
 ///
 /// Wire layout (each element is also `frame()`d individually when fed to the KDF):
 /// ```
 /// aead_id(uint16) | segment_max(uint32) | kdf_id(uint16) | snap_id(uint16) |
-/// nonce_mode(uint8) | epoch_length(uint8) | salt(32)
+/// segment_commitment(uint8, 0x00) | nonce_mode(uint8) | epoch_length(uint8) | salt(32)
 /// ```
 public struct PayloadInfo: Equatable, Sendable {
-	/// Nonce construction (draft Table 10).
+	/// Nonce construction (raae-04 Table 5).
 	public enum NonceMode: UInt8, Equatable, Sendable {
 		case random = 0x00
 		case derived = 0x01
@@ -26,6 +27,11 @@ public struct PayloadInfo: Equatable, Sendable {
 	/// entire key schedule, making segments (or whole objects) mutually substitutable
 	/// with valid commitments and snapshots. Generate fresh random octets per object.
 	public var salt: [UInt8]
+	/// Selects the `payload_info` encoding. Always `.current` through the public
+	/// initializer. Under `.current` the element list carries `segment_commitment`
+	/// as the constant `0x00`: setting it needs a strict snapshot authenticator,
+	/// and none is implemented here.
+	package var wireRevision: WireRevision = .current
 
 	public init(
 		aeadID: UInt16,
@@ -52,7 +58,8 @@ public struct PayloadInfo: Equatable, Sendable {
 		case epochLengthOutOfRange(UInt8)
 	}
 
-	/// Validate the constraints from §4.4 / §4.5.2.
+	/// Validate the constraints from raae-04 §4.2.1 (`segment_max`) and §4.4.1 (salt,
+	/// `epoch_length`).
 	public func validate() throws {
 		guard salt.count == 32 else { throw ValidationError.saltLength(salt.count) }
 		guard segmentMax >= 4096 else {
@@ -66,20 +73,23 @@ public struct PayloadInfo: Equatable, Sendable {
 		}
 	}
 
-	/// The ordered list of elements the KDF frames individually as `info` (§4.5.1).
+	/// The ordered list of elements the KDF frames individually as `info`: the eight
+	/// raae-04 §4.4.1 elements, or under `.draft02SealSimple` the seven without
+	/// `segment_commitment`.
 	var kdfInfoElements: [[UInt8]] {
-		[
+		var elements: [[UInt8]] = [
 			Bytes.uint16(Int(aeadID)),
 			Bytes.uint32(segmentMax),
 			Bytes.uint16(Int(kdfID)),
 			Bytes.uint16(Int(snapID)),
-			[nonceMode.rawValue],
-			[epochLength],
-			salt,
 		]
+		if wireRevision == .current { elements.append([0x00]) }
+		elements += [[nonceMode.rawValue], [epochLength], salt]
+		return elements
 	}
 
-	/// The concatenated on-the-wire encoding (44 octets), unframed.
+	/// The concatenated on-the-wire encoding, unframed: 45 octets, or 44 under the
+	/// package-only draft-02 revision.
 	public var wireBytes: [UInt8] {
 		kdfInfoElements.flatMap { $0 }
 	}

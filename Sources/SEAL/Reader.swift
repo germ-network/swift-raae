@@ -92,21 +92,25 @@ public struct SEALReader {
 		}
 	}
 
-	/// The §4.9.1.2 finality rule over a presented set's *claimed* positions: no
-	/// duplicate indices, and a non-empty set has exactly one final segment, at the
-	/// highest index. Under `SEAL-RO-v1` this is the sole truncation defense
-	/// (§4.10.2), and each claim is confirmed cryptographically when its segment is
-	/// decrypted — whole-object completeness therefore requires decrypting the final
-	/// segment.
+	/// The finality rule over a presented set's *claimed* positions: the indices are
+	/// exactly `0..n_seg-1`, each once, and the one final segment is the last. Under
+	/// `SEAL-RO-v1` this is the sole truncation defense, and each claim is confirmed
+	/// cryptographically when its segment is decrypted — whole-object completeness
+	/// therefore requires decrypting the final segment.
 	///
-	/// - Important: an **empty** set passes — the spec permits empty objects
-	///   (§4.11.1) — so truncation-to-empty is undetectable under `SEAL-RO-v1`: with
-	///   no snapshot and no segments, nothing distinguishes a legitimately empty
-	///   object from one whose segments were all deleted. Only the host knows
-	///   whether content is expected. Under `SEAL-RW-v1` the snapshot binds the
-	///   segment count, so ``verifySnapshot(_:segments:)`` catches it.
+	/// An empty set is complete only under `SEAL-RW-v1`, where the snapshot binds the
+	/// count and makes the empty object a distinct authenticated state. Without a
+	/// snapshot authenticator, raae-04 §4.9.1.2 says "a valid object has at least one
+	/// segment, so a decryptor MUST reject one with none".
+	///
+	/// - Throws: ``SEALError/incompleteSegmentSet``.
 	public func verifyFinality(positions: [SegmentPosition]) throws {
-		guard !positions.isEmpty else { return }
+		guard !positions.isEmpty else {
+			guard configuration.snapID != SnapID.none else {
+				throw SEALError.incompleteSegmentSet
+			}
+			return
+		}
 		var seen = Set<UInt64>()
 		var finals: [UInt64] = []
 		var maxIndex: UInt64 = 0
@@ -117,7 +121,7 @@ public struct SEALReader {
 			if position.isFinal { finals.append(position.index) }
 			maxIndex = max(maxIndex, position.index)
 		}
-		guard finals == [maxIndex] else {
+		guard finals == [maxIndex], UInt64(positions.count) - 1 == maxIndex else {
 			throw SEALError.incompleteSegmentSet
 		}
 	}

@@ -2,7 +2,7 @@ import Crypto
 import RAAE
 import Testing
 
-/// `nonce_mode` consistency (§4.4): the mode is committed into the key schedule, so
+/// `nonce_mode` consistency (raae-04 §4.4.1): the mode is committed into the key schedule, so
 /// segments must be produced and consumed in that mode. Mixing modes under one schedule
 /// would emit objects that contradict their committed `payload_info`.
 @Suite("nonce_mode consistency")

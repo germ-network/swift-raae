@@ -2,7 +2,7 @@ import Crypto
 import RAAE
 import Testing
 
-/// `snap_id` validation: unsupported code points (draft-02 Table 12) are rejected in
+/// `snap_id` validation: unsupported code points (seal-concrete-01 Table 3) are rejected in
 /// `PayloadSchedule.init`, mirroring the strict handling of unknown
 /// `aead_id`/`kdf_id`. The field is committed into the KDF, so silently accepting an
 /// unsupported value would bind parameters this build cannot honor.
@@ -20,8 +20,8 @@ struct SnapIDValidationTests {
 	}
 
 	@Test func knownSnapIDsAreAccepted() throws {
-		// 0x0000 none, 0x0001 masked multiset hash (Table 12). Each is accepted
-		// under the profile whose §4.10.2 tuple admits it: MMH under SEAL-RW-v1,
+		// 0x0000 none, 0x0001 masked multiset hash (seal-concrete-01 Table 3). Each is
+		// accepted under the profile whose Table 5 tuple admits it: MMH under SEAL-RW-v1,
 		// none under SEAL-RO-v1 (derived nonce; ProfileTupleTests covers the
 		// cross-pairings).
 		_ = try makeSchedule(snapID: SnapID.maskedMultisetHash)
@@ -48,7 +48,8 @@ struct SnapIDValidationTests {
 	}
 
 	@Test func draft02UnimplementedSnapIDsAreRejected() {
-		// draft-02 defines 0x0002 (digest transcript) and 0x0003 (epoch digest tree);
+		// seal-concrete-01 Table 3 defines 0x0002 (digest transcript) and 0x0003 (epoch
+		// digest tree);
 		// this build implements neither, so both are rejected as unsupported — not
 		// silently accepted as valid parameters.
 		for id in [UInt16(0x0002), 0x0003] {

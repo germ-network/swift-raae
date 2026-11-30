@@ -1,6 +1,6 @@
 import Foundation
 
-/// Length-prefixed framing for KDF inputs (draft §4.3).
+/// Length-prefixed framing for KDF inputs (raae-04 §4.3).
 ///
 /// ```
 /// frame(x):

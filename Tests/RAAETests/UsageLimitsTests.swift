@@ -2,7 +2,7 @@ import Crypto
 import RAAE
 import Testing
 
-/// §5.9 usage budgets — the informational bounds the SEAL writer meters (writer
+/// Usage budgets (raae-04 §5.8) — the informational bounds the SEAL writer meters (writer
 /// behavior is covered in `SEALTests`).
 @Suite("Usage limits")
 struct UsageLimitsTests {
@@ -19,14 +19,14 @@ struct UsageLimitsTests {
 			payloadInfo: info)
 	}
 
-	// MARK: budget numbers (§5.9.3 Table 15, §5.9.7)
+	// MARK: budget numbers
 
 	@Test func randomModeBudgets() throws {
 		// 96-bit nonce, 2^-32 target ⇒ ~2^32 per epoch key; no per-segment cap.
 		for id in [UInt16(0x0001), 0x0002, 0x001D] {
 			let b = try schedule(aeadID: id, nonceMode: .random).usageBudget()
 			#expect(b.perEpochKeyLog2 == 32)
-			#expect(b.perSegmentLog2 == nil)
+			#expect(b.workloadLimit == nil)
 		}
 		// AES-128-GCM has the 128-bit-key epoch-key-collision floor; 256-bit suites don't.
 		#expect(
@@ -41,22 +41,54 @@ struct UsageLimitsTests {
 	}
 
 	@Test func derivedModeBudgets() throws {
-		// AES-256-GCM-SIV: 2^48 distinct nonces per epoch key; hot-segment cap = 48 - log2(L).
-		let b64k = try schedule(aeadID: 0x001F, nonceMode: .derived, segmentMax: 65536)
+		// AES-256-GCM-SIV: no per-key figure (the object workload replaces it); at
+		// 2^-32 the limit is 2^96 / C with C = 102.
+		for segmentMax in [UInt32(65536), 16384] {
+			let b = try schedule(
+				aeadID: 0x001F, nonceMode: .derived, segmentMax: segmentMax
+			)
 			.usageBudget()
-		#expect(b64k.perEpochKeyLog2 == 48)
-		#expect(b64k.perSegmentLog2 == 36)  // L = 4096 ⇒ 48 - 12
-		#expect(b64k.maxEpochKeysLog2 == nil)
-		let b16k = try schedule(aeadID: 0x001F, nonceMode: .derived, segmentMax: 16384)
-			.usageBudget()
-		#expect(b16k.perSegmentLog2 == 38)  // L = 1024 ⇒ 48 - 10
+			#expect(b.perEpochKeyLog2 == 64)
+			#expect(b.workloadLimit == (UInt128(1) << 96) / 102)
+			#expect(b.maxEpochKeysLog2 == nil)
+		}
+	}
+
+	@Test func workloadLimitClampsTheAdvantageTarget() throws {
+		let siv = try schedule(aeadID: 0x001F, nonceMode: .derived)
+		#expect(
+			siv.usageBudget(advantageLog2: 1).workloadLimit == (UInt128(1) << 127) / 102
+		)
+		#expect(
+			siv.usageBudget(advantageLog2: 0).workloadLimit == (UInt128(1) << 127) / 102
+		)
+		#expect(
+			siv.usageBudget(advantageLog2: -9).workloadLimit == (UInt128(1) << 127)
+				/ 102)
+		#expect(siv.usageBudget(advantageLog2: 128).workloadLimit == 0)
+		#expect(siv.usageBudget(advantageLog2: 4000).workloadLimit == 0)
+		#expect(
+			try schedule(aeadID: 0x0002, nonceMode: .random).usageBudget().workloadLimit
+				== nil)
+	}
+
+	@Test func accountedBlocksRoundsEachTermUp() {
+		func blocks(_ message: Int, _ aad: Int) -> UInt64 {
+			UsageBudget.accountedBlocks(
+				plaintextByteCount: message, segmentAADByteCount: aad)
+		}
+		#expect(blocks(0, 0) == 1)
+		#expect(blocks(1, 0) == 2)
+		#expect(blocks(16, 0) == 2)
+		#expect(blocks(17, 0) == 3)
+		#expect(blocks(0, 1) == 2)
+		#expect(blocks(16, 16) == 3)
+		#expect(blocks(17, 33) == 6)
 	}
 
 	@Test func writeOnceDerivedBudgets() throws {
-		// Non-MRAE derived is only constructible under SEAL-RO-v1 (§4.5.3.2); the
-		// budget is the write-once discipline itself: one encryption per segment,
-		// and the 2^r segment indices an epoch key covers. Table 13 pins RO to
-		// snap_id 0x0000.
+		// Non-MRAE derived is only constructible under SEAL-RO-v1; the budget is the
+		// 2^r segment indices an epoch key covers.
 		let info = PayloadInfo(
 			aeadID: 0x0002, segmentMax: 16384, kdfID: 0x0001, snapID: SnapID.none,
 			nonceMode: .derived, epochLength: 3,
@@ -67,7 +99,7 @@ struct UsageLimitsTests {
 			payloadInfo: info)
 		let b = sched.usageBudget()
 		#expect(b.perEpochKeyLog2 == 3)
-		#expect(b.perSegmentLog2 == 0)
+		#expect(b.workloadLimit == nil)
 		#expect(b.maxEpochKeysLog2 == nil)
 	}
 }

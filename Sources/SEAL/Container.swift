@@ -2,9 +2,9 @@ import Crypto
 import Foundation
 import RAAE
 
-/// The **reduced immutable linear layout** (§4.11.4) — the one serialization this
-/// package ships, and the layout bound to the `SEAL-simple` named instantiation
-/// (§4.12, Table 16).
+/// The **reduced immutable linear layout** (draft-sullivan-seal-concrete-01 §4.5) — the
+/// one serialization this package ships, and the layout bound to the `SEAL-simple` named
+/// instantiation (seal-concrete-01 §7, Table 10).
 ///
 /// ```
 /// object = salt(32) || commitment(Nh) || (ct_0 || tag_0) || ... || (ct_{n-1} || tag_{n-1})
@@ -18,15 +18,16 @@ import RAAE
 /// (`snap_id 0x0000`, `Na = 0`), which is what "reduced" names.
 ///
 /// Segment boundaries are implicit: every non-final ciphertext is exactly
-/// `segment_max` octets and only the final one may be shorter (§4.11.1 MUST), so a
+/// `segment_max` octets and only the final one may be shorter (a MUST of seal-concrete-01
+/// §4.1 for a linear layout read as a stream), so a
 /// total byte count determines the segmentation — see ``SEALLinearGeometry``.
 ///
 /// Interfaces here take and return `Foundation.Data`; the engine and core work in
 /// `[UInt8]` and conversion happens at this boundary. The CEK is the exception on both
 /// sides: it stays a zeroizing `SymmetricKey` end to end.
 extension SealedObjectHeader {
-	/// The serialized header block, `salt || commitment` — the fixed-width prefix every
-	/// §4.11 layout shares.
+	/// The serialized header block, `salt || commitment` — the fixed-width prefix of the
+	/// linear layout (seal-concrete-01 §4.1).
 	public var encoded: Data { Data(salt) + Data(commitment) }
 }
 
@@ -62,7 +63,7 @@ extension SEALConfiguration {
 	}
 
 	/// ``startDecryption(cek:header:globalAssociatedData:)`` over a stored header block:
-	/// parses it, then verifies the commitment (§4.6) before returning. A wrong CEK,
+	/// parses it, then verifies the commitment (raae-04 §4.6) before returning. A wrong CEK,
 	/// wrong parameters, wrong `G`, or a corrupted header all fail here.
 	public func startDecryption(
 		cek: SymmetricKey, headerBlock: Data, globalAssociatedData: Data = Data()
@@ -295,7 +296,8 @@ extension SEALReader {
 	///
 	/// - Important: opening interior segments proves each one authentic, not that the
 	///   object is whole. Under `SEAL-RO-v1` there is no snapshot, so completeness rests
-	///   on the final segment opening with `is_final = 1` (§4.10.2).
+	///   on the final segment opening with `is_final = 1` (seal-concrete-01 §3.2;
+	///   raae-04 §4.9.1.2).
 	public func decrypt(
 		block: Data, at position: SegmentPosition, associatedData: Data = Data()
 	) throws -> Data {
@@ -309,15 +311,15 @@ extension SEALReader {
 // MARK: - Whole-object convenience
 
 extension SEALConfiguration {
-	/// Seal a whole payload into one stored object (§4.11.4).
+	/// Seal a whole payload into one stored object (seal-concrete-01 §4.5).
 	///
 	/// The payload is split into `segment_max`-octet segments, the last carrying
 	/// `is_final = 1`. An empty payload still produces one (empty) final segment: its
 	/// tag authenticates the emptiness, where a segment-less object could not be told
 	/// apart from one whose segments were deleted.
 	///
-	/// - Parameter globalAssociatedData: the raAE `G` (§4.6) — bound into the
-	///   commitment, never stored, re-supplied on open.
+	/// - Parameter globalAssociatedData: the raAE `G` (raae-04 §4.6) — bound into
+	///   the commitment, never stored, re-supplied on open.
 	public func seal(
 		_ plaintext: Data, cek: SymmetricKey, globalAssociatedData: Data = Data()
 	) throws -> Data {
@@ -336,7 +338,8 @@ extension SEALConfiguration {
 			salt: salt)
 		let bytes = Array(plaintext)
 		let chunk = Int(clamping: UInt64(segmentMax))
-		let segmentCount = bytes.isEmpty ? 1 : (bytes.count + chunk - 1) / chunk
+		let segmentCount =
+			bytes.isEmpty ? 1 : bytes.count / chunk + (bytes.count % chunk == 0 ? 0 : 1)
 		var object = writer.header.encoded
 		for index in 0..<segmentCount {
 			let start = index * chunk
@@ -356,7 +359,7 @@ extension SEALConfiguration {
 	/// order and return the concatenated payload.
 	///
 	/// The final segment is opened with `is_final = 1`, so truncation and extension
-	/// fail authentication here (§4.9.1.2, Appendix E). To read part of a large object
+	/// fail authentication here (raae-04 §4.9.1.2). To read part of a large object
 	/// instead, use ``linearGeometry(objectByteCount:)`` with
 	/// ``SEALReader/decrypt(block:at:associatedData:)``.
 	public func open(

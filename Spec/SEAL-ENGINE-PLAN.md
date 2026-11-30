@@ -1,5 +1,13 @@
 # SEAL engine plan — two-product construction (RAAE core + SEAL engine)
 
+> **Historical.** This is the design note for the SEAL engine as built against
+> draft-sullivan-cfrg-raae-02 and the vendored snapshot that preceded it. Its section
+> and table numbers are that era's and are not maintained: several moved in
+> draft-sullivan-cfrg-raae-04, and the profiles, layouts, masked multiset hash and
+> named instantiations moved to draft-sullivan-seal-concrete-01. Some details (the
+> snapshot encoding, the usage pools) no longer describe the code. For the current
+> target and its citations see `SOURCE.md` and `NOTES.md`.
+
 Splits the package into two layers: a granular, deterministic **RAAE core** (the
 existing byte-exact primitives) and a high-level **SEAL engine** designed against the
 draft spec (§3.2–3.3 abstract API, §4.9 procedures, §4.10.2 profiles). The goal:
@@ -199,7 +207,7 @@ demands the shared cap, and then apply it on *every* index-accepting path at onc
 
 ## 5. Prerequisite and open spec checks
 
-**Resolved against the vendored snapshot** (`Spec/draft-2026-07-06.html`; see the
+**Resolved against the vendored snapshot** (a pre-draft-02 HTML snapshot that is no longer vendored; see the
 Table 13/15 transcriptions in `NOTES.md` and the `G` drift note in `SOURCE.md`):
 
 - §4.10.2 Table 13: RO pins derived + `snap_id 0x0000`; RW requires `0x0001`.
