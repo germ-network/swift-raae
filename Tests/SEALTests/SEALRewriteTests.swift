@@ -104,6 +104,23 @@ struct SEALRewriteTests {
 		#expect(rewriter.usageState.epochCounts[0] == 3)
 	}
 
+	/// Counters only describe encryptions the engine performed: a resumed random-nonce
+	/// object has no workload to carry, so stray `pairBlocks` in the incoming state are
+	/// not echoed back.
+	@Test func randomModeUsageStateCarriesNoWorkload() throws {
+		let rw = try SEALConfiguration(profile: .readWrite, aeadID: 0x0002, kdfID: 0x0001)
+		let cek = SEALConfiguration.generateCEK()
+		let writer = try rw.startEncryption(cek: cek)
+		let segment = try writer.encrypt([1], at: SegmentPosition(index: 0, isFinal: true))
+		let object = try writer.finalize()
+		#expect(object.usageState.pairBlocks.isEmpty)
+		let rewriter = try rw.resumeWriting(
+			cek: cek, header: object.header, snapshot: object.snapshot!.keyedSnapshot,
+			segments: [segment],
+			usageState: SEALUsageState(epochCounts: [0: 1], pairBlocks: [0: 9]))
+		#expect(rewriter.usageState == SEALUsageState(epochCounts: [0: 1]))
+	}
+
 	@Test func rewriteBudgetsAreHardStops() throws {
 		// Random-mode epoch cap: advantage 2^-91 ⇒ 8 per epoch key; the authoring
 		// pass already spent all 8 (epochLength 4 ⇒ indices 0..7 share epoch 0).

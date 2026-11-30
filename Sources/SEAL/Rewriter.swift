@@ -59,25 +59,18 @@ public final class SEALRewriter {
 	public let configuration: SEALConfiguration
 	public let header: SealedObjectHeader
 
-	private let schedule: PayloadSchedule
+	private var encryptor: MeteredEncryptor
+	private var schedule: PayloadSchedule { encryptor.schedule }
 	private let hash: MaskedMultisetHash
-	private let budget: UsageBudget
 	/// Recomputed from the verified tags; never exposed.
 	private var accumulator: SecretBytes
 	private let segmentCount: UInt64
 	/// index → current tag: `rewrite` only replaces a segment it can match here.
 	private var currentTags: [UInt64: [UInt8]]
-	private var state: SEALUsageState
-	/// Present exactly for derived-nonce MRAE objects.
-	private var meter: WorkloadMeter?
 
 	/// The usage counters including every rewrite so far — persist on freeze and
 	/// hand back to the next `resumeWriting`.
-	public var usageState: SEALUsageState {
-		SEALUsageState(
-			epochCounts: state.epochCounts,
-			pairBlocks: meter?.pairBlocks ?? state.pairBlocks)
-	}
+	public var usageState: SEALUsageState { encryptor.usageState }
 
 	init(
 		configuration: SEALConfiguration, cek: SymmetricKey, header: SealedObjectHeader,
@@ -104,18 +97,15 @@ public final class SEALRewriter {
 
 		self.configuration = configuration
 		self.header = header
-		self.schedule = schedule
+		self.encryptor = MeteredEncryptor(
+			schedule: schedule, nonceMode: configuration.nonceMode,
+			advantageLog2: advantageLog2, usageState: usageState)
 		self.hash = hash
-		self.budget = schedule.usageBudget(advantageLog2: advantageLog2)
 		self.segmentCount = nSeg
 		self.currentTags = Dictionary(
 			uniqueKeysWithValues: segments.map {
 				($0.position.index, $0.tag(length: schedule.aead.tagLength))
 			})
-		self.state = usageState
-		self.meter = self.budget.workloadLimit.map {
-			WorkloadMeter(limit: $0, pairBlocks: usageState.pairBlocks)
-		}
 	}
 
 	/// `RewriteSeg(S, p, A_i, M'_i, C_i, snapshot)` (§3.3): replace one segment in
@@ -134,39 +124,9 @@ public final class SEALRewriter {
 		guard currentTags[position.index] == oldTag else {
 			throw SEALError.segmentNotInVerifiedSet(position.index)
 		}
-		// Hard cap: a rewrite is an encryption against the epoch key's pool.
-		let epoch = position.index >> schedule.payloadInfo.epochLength
-		let nextEpochCount = (state.epochCounts[epoch] ?? 0) + 1
-		if exceedsBudget(nextEpochCount, limitLog2: budget.perEpochKeyLog2) {
-			throw SEALError.epochBudgetExceeded(
-				epochIndex: epoch, limitLog2: budget.perEpochKeyLog2)
-		}
-		// Derived-nonce MRAE: the object workload, checked before anything is encrypted.
-		let blocks =
-			meter == nil
-			? 0
-			: UsageBudget.accountedBlocks(
-				plaintextByteCount: plaintext.count,
-				segmentAADByteCount: Segment.aadDerivedMode(
-					associatedData: associatedData, kdf: schedule.kdf
-				).count)
-		let pairTotal = try meter?.check(adding: blocks, at: position.index)
-
-		let replacement: SealedSegment
-		switch configuration.nonceMode {
-		case .random:
-			let (nonce, ct) = try Segment.encryptRandom(
-				schedule: schedule, position: position,
-				associatedData: associatedData, plaintext: plaintext,
-				nonce: Segment.freshNonce(for: schedule.aead))
-			replacement = SealedSegment(
-				position: position, nonce: nonce, ciphertext: ct)
-		case .derived:
-			let ct = try Segment.encryptDerivedUnmetered(
-				schedule: schedule, position: position,
-				associatedData: associatedData, plaintext: plaintext)
-			replacement = SealedSegment(position: position, nonce: nil, ciphertext: ct)
-		}
+		// A rewrite is an encryption against the epoch key's pool and the workload.
+		let replacement = try encryptor.encrypt(
+			plaintext, at: position, associatedData: associatedData)
 
 		// Commit only after the encryption succeeded: remove(i, old) / add(i, new),
 		// then re-derive the published snapshot; n_seg is unchanged.
@@ -175,10 +135,6 @@ public final class SEALRewriter {
 			accumulator,
 			hash.rewriteDelta(index: position.index, oldTag: oldTag, newTag: newTag))
 		currentTags[position.index] = newTag
-		state.epochCounts[epoch] = nextEpochCount
-		if let pairTotal {
-			meter?.commit(adding: blocks, at: position.index, pairTotal: pairTotal)
-		}
 		let published = hash.publishedState(
 			segmentCount: segmentCount,
 			accumulator: accumulator.withUnsafeBytes { Array($0) })

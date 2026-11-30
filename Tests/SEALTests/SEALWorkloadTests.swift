@@ -196,6 +196,27 @@ struct SEALWorkloadTests {
 		}
 	}
 
+	/// A refused call counts nothing: the writer checks its own discipline before it
+	/// encrypts, so a duplicate index or a call after `finalize` costs no budget.
+	@Test func refusedWritesAreNotCounted() throws {
+		let cek = SEALConfiguration.generateCEK()
+		let writer = try SEALConfiguration.startEncryptionForTesting(
+			configuration: siv, cek: cek, advantageLog2: 100)
+		_ = try writer.encrypt([1], at: SegmentPosition(index: 0, isFinal: true))
+		#expect(throws: SEALError.duplicateSegmentIndex(0)) {
+			_ = try writer.encrypt([1], at: SegmentPosition(index: 0, isFinal: false))
+		}
+		#expect(throws: SEALError.duplicateFinalSegment(existing: 0, new: 1)) {
+			_ = try writer.encrypt([1], at: SegmentPosition(index: 1, isFinal: true))
+		}
+		let usage = try writer.finalize().usageState
+		#expect(usage.pairBlocks == [0: 2])
+		#expect(usage.epochCounts.values.reduce(0, +) == 1)
+		#expect(throws: SEALError.alreadyFinalized) {
+			_ = try writer.encrypt([1], at: SegmentPosition(index: 2, isFinal: false))
+		}
+	}
+
 	/// Persisted counters whose sum passes `UInt64` count as exceeded, and a rewrite
 	/// counts its encoded segment AAD and commits nothing when the encryption fails.
 	@Test func rewriteSaturatesCountsAADAndCommitsOnSuccess() throws {
