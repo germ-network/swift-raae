@@ -138,16 +138,7 @@ public struct PayloadSchedule {
 		guard protocolID != ProtocolID.appendOnly else {
 			throw ScheduleError.unsupportedProtocolID(protocolID)
 		}
-		if payloadInfo.wireRevision == .draft02SealSimple {
-			guard protocolID == ProtocolID.immutable, payloadInfo.segmentMax == 65536,
-				payloadInfo.nonceMode == .derived, payloadInfo.epochLength == 32,
-				payloadInfo.snapID == SnapID.none
-			else {
-				throw ScheduleError.invalidProfileTuple(
-					nonceMode: payloadInfo.nonceMode, snapID: payloadInfo.snapID
-				)
-			}
-		}
+		try Self.requireRevisionRow(protocolID: protocolID, payloadInfo: payloadInfo)
 		guard cek.bitCount == Self.cekLength * 8 else {
 			throw ScheduleError.invalidCEKLength(cek.bitCount / 8)
 		}
@@ -229,6 +220,27 @@ public struct PayloadSchedule {
 					ikm: cek, info: info, outputLength: aead.nonceLength))
 		} else {
 			self.nonceBase = nil
+		}
+	}
+
+	/// The package-only draft-02 revision is valid for the shipped `SEAL-simple` row
+	/// alone: `SEAL-RO-v1`, `segment_max` 65536, derived nonce, epoch_length 32,
+	/// `snap_id 0x0000`, any cipher suite. The current revision has no such limit.
+	/// This is the one statement of that rule; the engine applies it when a
+	/// configuration changes revision, before any key is derived.
+	///
+	/// - Throws: ``ScheduleError/invalidProfileTuple(nonceMode:snapID:)`` carrying the
+	///   object's own tuple.
+	package static func requireRevisionRow(protocolID: [UInt8], payloadInfo: PayloadInfo)
+		throws
+	{
+		guard payloadInfo.wireRevision == .draft02SealSimple else { return }
+		guard protocolID == ProtocolID.immutable, payloadInfo.segmentMax == 65536,
+			payloadInfo.nonceMode == .derived, payloadInfo.epochLength == 32,
+			payloadInfo.snapID == SnapID.none
+		else {
+			throw ScheduleError.invalidProfileTuple(
+				nonceMode: payloadInfo.nonceMode, snapID: payloadInfo.snapID)
 		}
 	}
 

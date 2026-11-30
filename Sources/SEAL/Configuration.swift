@@ -168,20 +168,14 @@ public struct SEALConfiguration: Sendable {
 	/// This configuration under another key-schedule revision.
 	///
 	/// - Throws: `ScheduleError.invalidProfileTuple` unless `revision` is `.current`
-	///   or this configuration is the shipped `SEAL-simple` row (`SEAL-RO-v1`,
-	///   `segment_max` 65536, derived nonce, epoch_length 32, `snap_id 0x0000`);
-	///   any cipher suite is admitted.
+	///   or this configuration is the shipped `SEAL-simple` row; see
+	///   ``PayloadSchedule/requireRevisionRow(protocolID:payloadInfo:)``.
 	package func withWireRevision(_ revision: WireRevision) throws -> SEALConfiguration {
-		if revision == .draft02SealSimple {
-			guard profile == .readOnly, segmentMax == 65536, nonceMode == .derived,
-				epochLength == 32
-			else {
-				throw PayloadSchedule.ScheduleError.invalidProfileTuple(
-					nonceMode: nonceMode, snapID: snapID)
-			}
-		}
 		var copy = self
 		copy.wireRevision = revision
+		try PayloadSchedule.requireRevisionRow(
+			protocolID: profile.protocolID,
+			payloadInfo: copy.payloadInfo(salt: [UInt8](repeating: 0, count: 32)))
 		return copy
 	}
 
