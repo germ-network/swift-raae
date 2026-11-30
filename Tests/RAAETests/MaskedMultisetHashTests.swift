@@ -98,8 +98,27 @@ struct MaskedMultisetHashTests {
 
 	/// A snapshot honestly computed over indices {0, 2} at n_seg = 2 fails `verify`:
 	/// the presented indices must be exactly 0..n_seg-1, each once.
-	@Test(.disabled("pending: whole segment sets"))
-	func nonContiguousIndicesFailVerify() throws {
-		Issue.record("not yet written")
+	@Test func nonContiguousIndicesFailVerify() throws {
+		let v = try Vectors.load("D16")
+		let hash = MaskedMultisetHash(schedule: try Vectors.schedule(from: v))
+		let tags = tags(v)
+		let gapped = [
+			(index: UInt64(0), tag: tags[0].tag), (index: UInt64(2), tag: tags[1].tag),
+		]
+		// The honest snapshot over the gapped set, at n_seg = 2.
+		let acc = hash.accumulator(segments: gapped)
+		let snapshot = hash.keyedSnapshot(segmentCount: 2, accumulator: acc)
+		#expect(!hash.verify(snapshot: snapshot, segments: gapped))
+		// A repeated index with the right count fails too.
+		let repeated = [
+			(index: UInt64(0), tag: tags[0].tag), (index: UInt64(0), tag: tags[0].tag),
+		]
+		let repeatedSnapshot = hash.keyedSnapshot(
+			segmentCount: 2, accumulator: hash.accumulator(segments: repeated))
+		#expect(!hash.verify(snapshot: repeatedSnapshot, segments: repeated))
+		// The contiguous set verifies, and its order does not matter.
+		let honest = hash.keyedSnapshot(
+			segmentCount: 2, accumulator: hash.accumulator(segments: tags))
+		#expect(hash.verify(snapshot: honest, segments: tags.reversed()))
 	}
 }

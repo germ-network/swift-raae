@@ -64,9 +64,10 @@ The engine authenticates what it is given; a few properties only the host can su
   freeze (§5.9.5); ``SEALConfiguration/resumeWriting(cek:header:snapshot:segments:usageState:globalAssociatedData:)``
   requires the counters back, and losing them means the object stays frozen. There
   is no mid-authoring resume: author each object in one session.
-- **Know when content is expected.** Under `SEAL-RO-v1` no snapshot runs, so
-  truncation-to-empty is indistinguishable from a legitimately empty object
-  (§4.11.1); whole-object integrity needs `SEAL-RW-v1` or a layer above.
+- **Know when content is expected.** Under `SEAL-RO-v1` no snapshot runs: the
+  profile has no empty object, so truncation-to-empty is rejected, but a truncation
+  to a shorter non-empty prefix that re-marks its last segment is authorized by the CEK
+  holder and verifies. Whole-object integrity needs `SEAL-RW-v1` or a layer above.
 - **Own serialization, or use the immutable container.** The engine deals in values
   (``SealedObjectHeader``, ``SealedSegment``, snapshot bytes) and placement is the
   consuming protocol's job (§2.1). One layout ships: the reduced immutable linear

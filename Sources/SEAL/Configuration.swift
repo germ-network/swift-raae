@@ -15,7 +15,7 @@ public enum SEALError: Error, Equatable {
 	/// A final segment (`is_final = 1`) was already written at `existing`.
 	case duplicateFinalSegment(existing: UInt64, new: UInt64)
 	/// `finalize()` on a non-empty object whose highest index is not the (unique)
-	/// final segment (§4.11.1: the last segment carries `is_final = 1`).
+	/// final segment.
 	case malformedFinality(finalIndex: UInt64?, maxIndex: UInt64)
 	/// The §5.9 per-epoch-key encryption budget would be exceeded. Always a hard
 	/// stop: the engine has no warn mode.
@@ -29,9 +29,9 @@ public enum SEALError: Error, Equatable {
 	/// SnapVerify failed: the presented segment set is not the one the writer last
 	/// recorded (added/dropped/modified segment, or a count change).
 	case snapshotMismatch
-	/// The presented set's positions are structurally malformed: a duplicate index,
-	/// no final segment, more than one, or a final segment that is not the highest
-	/// index (§4.9.1.2 finality rule).
+	/// The presented set's positions are structurally malformed: a duplicate index, a
+	/// gap in `0..n_seg-1`, no final segment, more than one, a final segment that is not
+	/// the highest index, or no segments at all without a snapshot authenticator.
 	case incompleteSegmentSet
 	/// A segment's stored-nonce metadata is inconsistent with the configuration's
 	/// nonce mode (`Np = Nn` in random mode, `Np = 0` in derived mode).
@@ -73,11 +73,10 @@ public enum SEALError: Error, Equatable {
 	/// A `segment_max` outside ``SEALEnvelope/supportedSegmentMaxValues`` (§4.10):
 	/// either not one SEAL defines, or one the core's looser §4.2.1 rule admits.
 	case unsupportedEnvelopeSegmentMax(UInt32)
-	/// A stored object carrying a header but no segments. The spec permits `n_seg = 0`,
-	/// but under `SEAL-RO-v1` there is no snapshot, so an empty object is
-	/// indistinguishable from one whose segments were all deleted — this engine
-	/// therefore always writes at least one (possibly empty) final segment and rejects
-	/// zero-segment objects on read.
+	/// A `SEAL-RO-v1` object with no segments. With no snapshot authenticator, raae-04
+	/// §4.7.4 says such a profile "MUST NOT produce the empty object": an empty object
+	/// is indistinguishable from one whose segments were all deleted. The writer
+	/// refuses to finalize one, and a zero-segment stored object is rejected on read.
 	case emptyImmutableObject
 }
 

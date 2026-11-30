@@ -137,29 +137,18 @@ struct SEALRoundTripTests {
 		}
 	}
 
-	@Test func emptyObjectVerifies() throws {
-		// §4.11.1: an empty object has zero segments and no final segment; the
-		// snapshot covers the empty set.
-		let config = try SEALConfiguration(
-			profile: .readWrite, aeadID: 0x0002, kdfID: 0x0001)
-		let cek = SEALConfiguration.generateCEK()
-		let object = try config.startEncryption(cek: cek).finalize()
-		#expect(object.segmentCount == 0)
-		let reader = try config.startDecryption(cek: cek, header: object.header)
-		try reader.verifySnapshot(object.snapshot!.keyedSnapshot, segments: [])
-	}
-
-	@Test func truncationToEmptyIsUndetectableUnderReadOnlyOnly() throws {
-		// §4.11.1 permits empty objects, so an empty presented set passes the
-		// finality check — under RO (no snapshot) a total truncation is therefore
-		// invisible to the engine, and only the host can know content was expected.
+	@Test func truncationToEmptyIsRejectedUnderBothProfiles() throws {
+		// Without a snapshot an empty set is not a valid object (raae-04 §4.9.1.2), so
+		// a total truncation under RO fails the shape check.
 		let ro = try SEALConfiguration(profile: .readOnly, aeadID: 0x0002, kdfID: 0x0001)
 		let roCEK = SEALConfiguration.generateCEK()
 		let roWriter = try ro.startEncryption(cek: roCEK)
 		_ = try roWriter.encrypt([1], at: SegmentPosition(index: 0, isFinal: true))
 		let roObject = try roWriter.finalize()
 		let roReader = try ro.startDecryption(cek: roCEK, header: roObject.header)
-		try roReader.verifyFinality(positions: [])  // passes: engine cannot know
+		#expect(throws: SEALError.incompleteSegmentSet) {
+			try roReader.verifyFinality(positions: [])
+		}
 
 		// Under RW the snapshot binds n_seg: the same total truncation is caught.
 		let rw = try SEALConfiguration(profile: .readWrite, aeadID: 0x0002, kdfID: 0x0001)

@@ -37,7 +37,7 @@ extension SEALConfiguration {
 /// The authoring half of the engine: `EncSeg` over an immutable schedule with the
 /// discipline the spec assigns to writers built in — each index written exactly once
 /// (rewrite is the Stage-C rewriter's job, snapshot rebind included), one final
-/// segment which must be the highest index (§4.11.1), hard §5.9 budget caps, and
+/// segment which must be the highest index, hard §5.9 budget caps, and
 /// internal snapshot accounting (the raw accumulator never leaves the writer).
 ///
 /// A mutable reference type and **not** `Sendable`; serialize external access.
@@ -152,10 +152,14 @@ public final class SEALWriter {
 		return segment
 	}
 
-	/// Complete the object: enforce the §4.11.1 finality shape (a non-empty object's
-	/// unique final segment is its highest index; an empty object has none) and, under
-	/// `SEAL-RW-v1`, publish the snapshot over the recorded set. The writer is
+	/// Complete the object: enforce the finality shape (a non-empty object's unique
+	/// final segment is its highest index, and its indices are exactly `0..n_seg-1`) and,
+	/// under `SEAL-RW-v1`, publish the snapshot over the recorded set. The writer is
 	/// single-use; further calls throw.
+	///
+	/// - Throws: ``SEALError/malformedFinality(finalIndex:maxIndex:)`` when the highest
+	///   index is not final; ``SEALError/incompleteSegmentSet`` for a gap below it;
+	///   ``SEALError/emptyImmutableObject`` for no segments under `SEAL-RO-v1`.
 	public func finalize() throws -> SealedObject {
 		guard !finalized else { throw SEALError.alreadyFinalized }
 		if let maxIndex {
@@ -163,6 +167,11 @@ public final class SEALWriter {
 				throw SEALError.malformedFinality(
 					finalIndex: finalIndex, maxIndex: maxIndex)
 			}
+			guard UInt64(written.count) - 1 == maxIndex else {
+				throw SEALError.incompleteSegmentSet
+			}
+		} else if snapshotHash == nil {
+			throw SEALError.emptyImmutableObject
 		}
 		finalized = true
 		let snapshot: SEALSnapshot?

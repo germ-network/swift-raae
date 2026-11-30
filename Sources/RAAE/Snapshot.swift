@@ -112,7 +112,9 @@ public struct MaskedMultisetHash {
 
 	/// `SnapVerify`: recompute the keyed snapshot over the present segments and compare
 	/// it, constant-time, to the published `Nh`-octet value. `n_seg` is the number of
-	/// segments supplied; `wrapped_acc` plays no part.
+	/// segments supplied; `wrapped_acc` plays no part. The supplied indices must be
+	/// exactly `0..n_seg-1`, each once (raae-04 §4.7.1, SnapVerify step 2); any other
+	/// set fails.
 	///
 	/// - Note: verification proves the presented set matches the snapshot, not that the
 	///   snapshot is current — a complete old `(segments, snapshot)` pair replays.
@@ -121,6 +123,10 @@ public struct MaskedMultisetHash {
 	public func verify(snapshot expected: [UInt8], segments: [(index: UInt64, tag: [UInt8])])
 		-> Bool
 	{
+		let indices = Set(segments.map(\.index))
+		guard indices.count == segments.count,
+			indices.allSatisfy({ $0 < UInt64(segments.count) })
+		else { return false }
 		let acc = accumulator(segments: segments)
 		let recomputed = keyedSnapshot(
 			segmentCount: UInt64(segments.count), accumulator: acc)
