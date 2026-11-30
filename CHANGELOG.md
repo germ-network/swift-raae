@@ -1,5 +1,78 @@
 # @germ-network/swift-raae
 
+## 0.4.0
+
+### Minor Changes
+
+- [#29](https://github.com/germ-network/swift-raae/pull/29) [`5ffcedb`](https://github.com/germ-network/swift-raae/commit/5ffcedb8aa062d8838ee56c9bf8f20aadab88b17) Thanks [@germ-mark](https://github.com/germ-mark)! - Remove the stale `RAAE.version` constant.
+
+  It was documented as the package version but was frozen at `"0.0.1"` from the commit
+  that introduced it: changesets only edits `package.json`, and nothing in the package,
+  its tests, or its docs ever read it — so it drifted through the 0.1.0, 0.2.0 and 0.3.0
+  releases unnoticed. A runtime version accessor is not cheaply derivable in a SwiftPM
+  library (no bundle to read it from), so the honest options were to delete it or to
+  generate it at release time; this deletes it. `RAAE.targetedDraft` remains, and is
+  maintained.
+
+- [#32](https://github.com/germ-network/swift-raae/pull/32) [`04599ca`](https://github.com/germ-network/swift-raae/commit/04599cadec2273fdcf9eb5d8ed9d9301c7100f68) Thanks [@germ-mark](https://github.com/germ-mark)! - Narrow the public SEAL read API to the path that partial and whole-object reads use.
+
+  These symbols are now `package`-scoped and no longer visible to dependents:
+
+  - `SEALLinearPrefix` and `SEALConfiguration.parsePrefix(_:)`
+  - `SEALConfiguration.startDecryption(cek:objectPrefix:globalAssociatedData:)`
+  - `SEALEnvelope.parsePrefix(_:)`, `SEALEnvelope.geometry(envelopeByteCount:)`,
+    `SEALEnvelope.open(_:cek:globalAssociatedData:)` and both
+    `SEALEnvelope.startDecryption(…)` overloads
+  - `SEALConfiguration.sealEnvelope(_:cek:globalAssociatedData:)`
+  - `SEALLinearGeometry.plaintextByteCount`, `plaintextRange(ofSegment:)`,
+    `segmentIndex(containingPlaintextOffset:)` and `baseOffset`
+
+  **Migration.** Read part of an object with
+  `SEALConfiguration.startDecryption(cek:headerBlock:globalAssociatedData:)`, `SEALReader.decrypt(block:at:)`
+  and `linearGeometry(objectByteCount:)` (`byteRange(ofSegment:)`, `position(ofSegment:)`,
+  `blockStride`); derive a plaintext offset's segment as `offset / segmentMax`. For an
+  envelope, write `envelopePrefix` followed by the sealed object, and read it with
+  `SEALEnvelope.parse` and the envelope's `configuration`.
+
+- [#31](https://github.com/germ-network/swift-raae/pull/31) [`2314e9b`](https://github.com/germ-network/swift-raae/commit/2314e9b498b07a311beb941ecfd89dfa29de3a98) Thanks [@germ-mark](https://github.com/germ-mark)! - Target draft-sullivan-cfrg-raae-04 and draft-sullivan-seal-concrete-01, and add a
+  `SEALDraft02` product for the draft-02 `SEAL-simple` format earlier releases shipped.
+
+  This release is breaking on the wire and in the API.
+
+  **Migration**
+
+  - **Every derived key changes.** `payload_info` gains the raae-04 `segment_commitment`
+    element (always `0x00` here), and the snapshot key label is now `"snap_key"`.
+    Objects written by earlier releases no longer open through `RAAE` or `SEAL`.
+    `SEAL-simple` objects open through `SEALDraft02`; nothing else written before this
+    release can be read.
+  - **The masked multiset hash API is narrower.** `snapshotTag`, `mask` and
+    `snapshotValue` are removed, and `contribution`, `accumulator` and
+    `rewrittenAccumulator` are no longer public: seal-concrete-01 §5.1 forbids surfacing
+    the accumulator or a contribution. `verify(snapshot:segments:)` now compares the
+    `Nh`-octet keyed snapshot, not `wrapped_acc || snapshot_tag`.
+  - **`SEALSnapshot`.** `SealedObject.snapshot` and `SEALRewriter.rewrite` return a
+    `SEALSnapshot` (`keyedSnapshot`, `wrappedAccumulator`). `SEALReader.verifySnapshot`
+    and `resumeWriting(…snapshot:…)` take its `keyedSnapshot`.
+  - **Usage state.** For the AES-256-GCM-SIV derived-nonce suite the writer now meters
+    the raae-04 §5.8.7.4 object workload. `SEALUsageState.segmentWrites` is replaced by
+    `pairBlocks`, `SEALError.segmentBudgetExceeded` by `workloadBudgetExceeded`, and
+    `UsageBudget.perSegmentLog2` by `workloadLimit` and `accountedBlocks(…)`.
+  - **Envelopes are version 2.** `SEALEnvelope.currentVersion` is `0x02`, and the public
+    `parse` rejects version `0x01`; read those through `SEALDraft02`.
+  - **Stricter objects.** A `SEAL-RO-v1` object with no segments is rejected on write as
+    well as on read, and a segment set whose indices are not exactly `0..n_seg-1` fails
+    verification, finality and `finalize`. `SEAL-AO-v1` is rejected as unsupported
+    (`ScheduleError.unsupportedProtocolID`). The core now admits `SEAL-RO-v1` with the
+    masked multiset hash, as seal-concrete-01 Table 5 does.
+  - **Named instantiations keep their row's epoch_length** under every cipher suite;
+    the 256-bit-nonce override is gone.
+  - **`SEALDraft02`** adds `SEALConfiguration.draft02Simple(aeadID:kdfID:)`,
+    `startDecryptionAcceptingDraft02(cek:headerBlock:globalAssociatedData:)`,
+    `openAcceptingDraft02(_:cek:globalAssociatedData:)` and
+    `SEALEnvelope.parseAcceptingDraft02(_:)`. The accepting openers try raae-04 first
+    and fall back to draft-02 only on a commitment mismatch.
+
 ## 0.3.0
 
 ### Minor Changes
