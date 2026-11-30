@@ -22,8 +22,9 @@ public enum ConstantTime {
 /// `acc` is the XOR of the per-segment contributions. A writer additionally publishes
 /// `wrapped_acc`, the accumulator behind a mask derived from the snapshot. The
 /// accumulator is order-independent and updates in O(1) on rewrite. The unmasked
-/// accumulator and the contributions never leave the package: §5.1 says a writer "MUST
-/// NOT surface any unmasked accumulator it holds ... or any contribution value".
+/// accumulator and the contributions never leave the package: seal-concrete-01 §5.1 says
+/// a writer "MUST NOT surface any unmasked accumulator it holds ... or any contribution
+/// value".
 public struct MaskedMultisetHash {
 	public let protocolID: [UInt8]
 	public let kdf: KeyDerivation

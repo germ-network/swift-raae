@@ -2,10 +2,10 @@ import Crypto
 import RAAE
 import Testing
 
-/// `segment_max` enforcement (§4.4): a segment longer than `segment_max` is rejected on
-/// both the encrypt and decrypt paths. Beyond conformance, the §5.9.7.4 per-segment
-/// budget is computed from `segment_max` blocks per segment, so an oversized segment
-/// would silently weaken the metered data-volume bound.
+/// `segment_max` enforcement (raae-04 §4.2.1): a segment longer than `segment_max` is
+/// rejected on both the encrypt and decrypt paths. Beyond conformance, the raae-04 §5.8
+/// length-dependent limits are "computed at the suite's segment_max", so an oversized
+/// segment would silently weaken the metered bounds.
 @Suite("segment_max enforcement")
 struct SegmentMaxTests {
 	/// Smallest legal segment_max, to keep test allocations small.

@@ -3,7 +3,7 @@ import Foundation
 import RAAE
 import Testing
 
-/// M2 — verify-before-decrypt as the default safe path (§4.6, §4.9.1.2).
+/// M2 — verify-before-decrypt as the default safe path (raae-04 §4.6, §4.9.1.2).
 @Suite("Commitment verification + startDecrypt")
 struct CommitmentVerifyTests {
 	/// D.1 inputs (public-surface): CEK, payload_info, published commitment, segment 0.

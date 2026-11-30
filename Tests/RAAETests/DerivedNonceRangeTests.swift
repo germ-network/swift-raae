@@ -3,7 +3,7 @@ import RAAE
 import SecretBytes
 import Testing
 
-/// Derived-nonce index range (§4.5.3): `(i<<1)|is_final` must fit the 64-bit value
+/// Derived-nonce index range (raae-04 §4.5.3.2): `(i<<1)|is_final` must fit the 64-bit value
 /// XORed into `nonce_base`. Swift's `<<` silently discards the shifted-out top bit, so
 /// an index ≥ 2^63 would alias the nonce of `index − 2^63`; the engine rejects it with
 /// a typed error instead of silently truncating.

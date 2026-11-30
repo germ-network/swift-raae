@@ -1,105 +1,110 @@
 # Spec source
 
-This package implements **draft-sullivan-cfrg-raae** — "SEAL: Random-Access
-Authenticated Encryption".
+This package implements SEAL random-access authenticated encryption as specified by two
+companion Internet-Drafts (individual drafts, Informational, not CFRG-adopted):
 
-- **Conformance target:** the published **draft-sullivan-cfrg-raae-02** (2026-07-13),
-  <https://www.ietf.org/archive/id/draft-sullivan-cfrg-raae-02.html> (individual
-  draft, Informational, not yet CFRG-adopted).
-- **Transcription reference (vendored):** the `-latest` snapshot dated 2026-07-06,
-  captured from <https://grittygrease.github.io/draft-sullivan-cfrg-raae/draft-sullivan-cfrg-raae.html>
-  and stored at `Spec/draft-2026-07-06.html`. This snapshot is **byte-identical to
-  -02 for the cryptographic core** (verified section-by-section: the KDF/framing
-  §4.3, schedule/G §4.5, commitment §4.6, masked multiset hash §4.7.4, and all
-  vendored vector values), so it remains the transcription source for those.
-  **Exception — §4.11 (serialization layouts) drifted** and the snapshot must not be
-  used for it: -02 renumbers the figures, adds the epoch-heads region and the
-  `LH(ct_i)` metadata field, and generalizes §4.11.4 from the `snap_id 0x0000` case
-  alone to 0x0000/0x0002/0x0003. The immutable container (§4.11.4) was therefore
-  implemented against **-02 directly** and pinned byte-exact by F.23; the layout it
-  ships is -02's `snap_id 0x0000` reduction, which is unchanged in substance from the
-  snapshot's text. Other -02 additions are documented under "draft-02 resync" below;
-  none is implemented here.
-- **Source repo:** https://github.com/grittygrease/draft-sullivan-cfrg-raae
+| Draft | Date | Vendored text | Short name in citations |
+|-------|------|---------------|-------------------------|
+| draft-sullivan-cfrg-raae-04 | 2 November 2026 | `draft-sullivan-cfrg-raae-04.txt` | raae-04 |
+| draft-sullivan-seal-concrete-01 | 2 November 2026 | `draft-sullivan-seal-concrete-01.txt` | seal-concrete-01 (or c-01 once defined) |
+| draft-sullivan-cfrg-raae-02 | 13 July 2026 | `draft-sullivan-cfrg-raae-02.txt` | draft-02 / raae-02 (legacy only) |
 
-## draft-02 resync
+- **Conformance target:** raae-04 plus seal-concrete-01. raae-04 defines the raAE
+  primitive and the parameterized SEAL construction: the KDF combiner, `payload_info`,
+  the key schedule, nonce modes, commitment, the snapshot-authenticator interface, the
+  segment and top-level algorithms, and the usage limits. seal-concrete-01 defines the
+  concrete parts: the AEAD and KDF code points (Tables 1 and 2), the `snap_id` and
+  `nonce_mode` registries (Tables 3 and 4), the profiles (§3.2, Table 5), the
+  serialization layouts (§4), the masked multiset hash (§5.1), the named
+  instantiations (§7, Table 10) and the test vectors (Appendix D).
+- **Legacy authority:** draft-02 is vendored only as the authority for the
+  `SEALLegacy` product, which reads and writes the `SEAL-simple` objects earlier
+  releases shipped. A draft-02 citation is correct only on that path
+  (`Sources/RAAE/WireRevision.swift`, `Sources/SEALLegacy`, and the draft-02 tests).
+- The dates are the ones in each text's header, and `RAAE.targetedDraft` names both
+  targets. The texts are vendored unedited; correct a transcription error by
+  re-vendoring, never by editing them.
 
--02 is the first *published, versioned* revision (the earlier `-01` and the vendored
-`-latest` snapshot share -02's crypto for what we implement). This package's
-conformance target moved to -02; the deltas that landed:
+Every section or table number in this repository's code, tests and docs names the
+draft it cites, except that a bare number in a file whose subject is the raae-04
+construction means raae-04. Section numbers moved between draft-02 and raae-04 (and
+part of draft-02 moved into seal-concrete-01), so a number without a draft name in an
+older commit is not evidence of anything.
 
-- **Appendix E → F.** -02 moved the test vectors to Appendix F. The vendored vectors
-  are renumbered (values byte-identical): E.1→**F.1**, E.5→**F.5**, E.9→**F.9**,
-  E.16.1→**F.16.1**, E.17.1→**F.17.1**, and the embedded negative case E.20.1→**F.22.1**.
-  Files, `Vectors.load(...)` keys, test names, and docs now use F-numbering.
-- **F.23 vendored.** -02 adds a full end-to-end KAT for the `SEAL-simple` named
-  instantiation (`SEAL-RO-v1`, AES-256-GCM, HKDF-SHA-256, derived nonce, `snap_id`
-  0x0000, epoch 32, 65536, empty `G`). Vendored as `F23.json` and pinned by
-  `SEALSimpleVectorTests` (commitment `c081f669…`, cross-checked against an
-  independent from-scratch KDF).
-- **Named-instantiation rename.** -02 renamed `SEAL-attachment`→`SEAL-simple` (the
-  RO-v1 write-once row) and `SEAL-simple`→`SEAL-editable` (the RW-v1 65536 random
-  row); the engine's `SEALScheme` cases follow (`.simple`, `.editable`).
-- **Not implemented (rejected/absent), newly defined by -02:** `snap_id` 0x0002
-  (digest transcript) and 0x0003 (epoch digest tree) — rejected as unsupported; the
-  new `SEAL-attachment` / `SEAL-attachment-small` instantiations (which need those
-  authenticators); and AEAD `AEGIS-256X2` (0x0024).
-- **Table renumbering.** -02 shifted the table numbers: AEAD 7→**10**, KDF 8→**11**,
-  snapshot-authenticator (`snap_id`) 9→**12**, nonce-mode 10→**13**, profiles
-  13→**14**, named instantiations 15→**16**. Source doc-comments below cite the
-  vendored snapshot's numbering (matching the vendored HTML); `NOTES.md` and the
-  engine cite -02 numbers where a -02-renamed entity is referenced.
+## What changed from draft-02
 
-## 2026-07-06 refresh
+The deltas that affect bytes or behaviour here:
 
-The vendored vector *values* are unchanged from the 2026-06-26 snapshot (every hex
-value was re-verified against the new snapshot's Appendix E), but the draft inserted
-new vector groups (E.2 global-AAD, E.3 KDF-combiner, per-suite 65536 variants, ...),
-renumbering the ones we vendor:
+- **`payload_info`** gains `segment_commitment` (raae-04 §4.4.1), one octet between
+  `snap_id` and `nonce_mode`. This package emits `0x00`: setting it needs a strict
+  authenticator, which is not implemented. Every derived value changes as a result.
+- **Labels.** The snapshot key label is `"snap_key"` (raae-04 Table 4; draft-02 had
+  `"acc_key"`). The masked multiset hash labels are `"acc_contrib"`, `"snap_acc"` and
+  `"acc_mask"` (seal-concrete-01 §5.1; draft-02 had `"snapshot_tag"` and
+  `"snapshot_mask"`).
+- **Masked multiset hash.** The keyed snapshot is `Nh` octets, a MAC over
+  `(n_seg, acc)`; `wrapped_acc` is a separate aux value that SnapVerify never reads
+  (seal-concrete-01 §5.1). draft-02 published `wrapped_acc || snapshot_tag` as one
+  value.
+- **Profiles.** `SEAL-RO-v1` admits any `snap_id` (seal-concrete-01 Table 5), and a new
+  `SEAL-AO-v1` exists. This package rejects `SEAL-AO-v1`, which it does not implement.
+- **Named instantiations** gain an `instantiation_id` column and the `SEAL-log` row,
+  and the row's `epoch_length` stands under every suite (seal-concrete-01 §7).
+- **Usage limits.** Derived-nonce MRAE accounting is object-scoped (raae-04
+  §5.8.7.4), replacing draft-02's per-key and per-segment pools.
+- **Vectors** moved to seal-concrete-01 Appendix D, with new values (the printed
+  blocks also changed `epoch_length`).
 
-| 2026-06-26 | 2026-07-06 | vector |
-|------------|------------|--------|
-| E.1        | E.1        | single segment, AES-256-GCM, 16384 |
-| E.3        | E.5        | single segment, ChaCha20-Poly1305, 16384 |
-| E.7        | E.9        | two segment, AES-256-GCM, 16384 |
-| E.14.1     | E.16.1     | two segment, AES-256-GCM, 65536 (rewrite) |
-| E.15.1     | E.17.1     | two segment, AES-256-GCM-SIV, 65536 (derived, rewrite) |
-| E.17.1     | E.20.1     | negative SnapVerify (tampered accumulator) |
+The envelope (`SEALEnvelope`) is this package's framing, not either draft's; its
+version octet moved from `0x01` to `0x02` with the key schedule.
 
-(That refresh used the then-current 2026-07-06 Appendix E numbering; the vectors
-subsequently moved to draft-02's Appendix F — see "draft-02 resync" above.)
+## Vectors and `Spec/tools`
 
-## Why a vendored snapshot?
+seal-concrete-01 Appendix D says its vectors live in a JSON file in the draft
+repository. That file is not reachable, so the vendored vectors are transcribed from
+the text instead:
 
-The draft is served from a living `-latest` URL with no frozen revision, so it will
-change. We pin conformance to the published, versioned **-02** and vendor the
-byte-identical 2026-07-06 `-latest` snapshot as the frozen transcription reference.
-On any spec refresh: re-capture the HTML, re-extract the Appendix F vectors into
-`Tests/RAAETests/Vectors/`, bump the target/snapshot here, and re-run the test suite.
+- `Spec/tools/extract_d.py` parses D.1, D.5, D.9, D.16.1, D.17.1 and D.23 out of the
+  vendored seal-concrete-01 text and writes one JSON file per block. As it goes it
+  re-derives every printed KDF value with `Spec/tools/kdfcheck.py`, an independent
+  HKDF-SHA-256 implementation of the raae-04 two-step combiner that shares no code with
+  the Swift package: commitment, `payload_key`, `snap_key`, `nonce_base`, each epoch
+  and segment key, each derived nonce, each contribution, the accumulator, `snap_acc`,
+  and for the rewrite blocks the new contribution, delta, accumulator and `snap_acc`.
+  Any mismatch stops the run.
+- Values that are not KDF outputs (ciphertexts, tags, segment AADs and random nonces)
+  are transcribed, not recomputed. The Swift known-answer tests pin them by
+  decrypting and re-encrypting under the vector's inputs.
+- Values the text does not print are derived from the printed ones, and each JSON
+  file lists them under `derived_fields`: `wrapped_acc` and `new_wrapped_acc` (from
+  `acc` and the `acc_mask` derivation of seal-concrete-01 §5.1), and D.23's
+  `stored_object_hex` (salt, commitment, ciphertext and tag in the reduced linear
+  layout of seal-concrete-01 §4.5).
+- D.22, the negative SnapVerify vector, prints no values ("regenerated with the rest
+  of the corpus"). `MaskedMultisetHashTests.tamperedTagFailsVerify` takes its place:
+  it flips the first octet of D.16.1's `tag_0` and checks that verify rejects.
 
-## Vectors
+To reproduce the vendored files:
 
-The Appendix F test vectors are the conformance oracle for every stage. They are
-extracted (once, from the snapshot) into `Tests/RAAETests/Vectors/*.json`.
+```sh
+python3 -I Spec/tools/extract_d.py Spec/tools Spec/draft-sullivan-seal-concrete-01.txt <outdir>
+```
 
-The HTML snapshot is vendored at `Spec/draft-2026-07-06.html` (captured 2026-07-06,
-552 KB). Normative transcriptions in `NOTES.md` (KDF layer, profiles §4.10.2, named
-instantiations §4.12) are made against this snapshot, never against the living
-`-latest` URL — with the §4.11 exception noted above, where -02 is the source.
+The output is byte-identical to `Tests/RAAETests/Vectors/D*.json`.
+`Tests/SEALTests/Vectors` holds byte copies of the files the engine tests use, guarded
+by `VectorSyncTests`. `python3 -I Spec/tools/kdfcheck.py` alone prints the
+`SEAL-simple` schedule under both the draft-02 and raae-04 encodings.
 
-### Intra-day drift: the §4.6 `G` element
+The legacy path is pinned separately: `F23.json` is draft-02's Appendix F.23
+`SEAL-simple` vector, and `Tests/SEALLegacyTests/Vectors` holds two golden objects
+produced by the shipped release, one per shipped cipher suite (AES-256-GCM in a
+version-1 envelope, ChaCha20-Poly1305 bare), whose commitments re-derive with
+`kdfcheck.py` under the draft-02 encoding.
 
-The `-latest` draft changed *between* the PR #13 vector extraction and the snapshot
-capture (same calendar date): §4.6 now binds the global associated data `G` as one
-framed element appended after `payload_info` in the **commitment** derivation
-(`[...payload_info, G]`, empty `G` still framed), and Appendix E gained the E.2
-G-binding vector group. Consequences, verified value-by-value against the snapshot:
+## Resync procedure
 
-- Every vendored vector's `commitment_hex` changed and was re-pinned from the
-  snapshot (E.1/E.9, E.5, E.16.1, E.17.1) — each also re-derived byte-exact with an
-  independent from-scratch implementation of the labeled KDF.
-- **Every other vendored value is unchanged** (all 89 non-commitment hex values were
-  located verbatim in the snapshot): `payload_key`, `acc_key`, `nonce_base`, segment
-  keys, nonces, ciphertexts, tags, and snapshots do not bind `G`.
-- F.2 (`G` empty ⇒ the F.1 commitment; `G = "raae-demo-g"`) is pinned in
-  `GlobalAADCommitmentTests`. (This vector group was E.2 in the vendored snapshot.)
+On a new draft revision: vendor the new text next to the old, update the table above
+and `RAAE.targetedDraft`, re-run `extract_d.py` against it (adjusting the block list
+if Appendix D was renumbered), diff the regenerated JSON against the vendored files,
+then sweep the repository for section and table citations and check each against the
+new text.

@@ -1,7 +1,9 @@
 # ``RAAE``
 
 Random-access authenticated encryption (raAE) and the SEAL construction, per
-[`draft-sullivan-cfrg-raae`](https://grittygrease.github.io/draft-sullivan-cfrg-raae/draft-sullivan-cfrg-raae.html).
+[`draft-sullivan-cfrg-raae-04`](https://www.ietf.org/archive/id/draft-sullivan-cfrg-raae-04.txt),
+with the suites, profiles and masked multiset hash of
+[`draft-sullivan-seal-concrete-01`](https://www.ietf.org/archive/id/draft-sullivan-seal-concrete-01.txt).
 
 ## Overview
 
@@ -57,7 +59,7 @@ the host storing the object:
   fresh random 32-octet salt (or a fresh CEK) for every object.
 - **Verify before decrypting.** Obtain decrypt-side schedules via
   ``PayloadSchedule/startDecrypt(protocolID:cek:payloadInfo:publishedCommitment:expectedCommitmentLength:globalAssociatedData:)``
-  (§4.6) and verify the snapshot before trusting the segment set (§4.9.1.2).
+  (raae-04 §4.6) and verify the snapshot before trusting the segment set (§4.9.1.2).
 - **Snapshot freshness.** A complete old `(segments, snapshot)` pair verifies — the
   snapshot proves set integrity, not recency. Rollback protection requires the host
   to bind the snapshot to a version, or store it authenticated out of band.
@@ -66,9 +68,11 @@ the host storing the object:
   per-segment contributions internal: seal-concrete-01 §5.1 forbids surfacing them.
   ``MaskedMultisetHash`` verifies a snapshot; it does not produce one.
 - **Track usage budgets when driving the core directly.** ``UsageBudget`` states the
-  §5.9 bounds; the SEAL writer meters them with hard caps for a single live writer,
-  and cross-process accounting (§5.9.5) plus concurrent-writer coordination remain
-  the host's job.
+  raae-04 §5.8 bounds; the SEAL writer meters them with hard caps for a single live
+  writer. Persisting the counters across processes (§5.8.5 makes tracking a MUST),
+  concurrent-writer coordination, the aggregate allocation of §5.8.2, and metering
+  verification attempts, which §5.8.7.4 counts but the encryptor does not observe,
+  remain the host's job.
 
 ## Topics
 

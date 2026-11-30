@@ -1,5 +1,11 @@
 # Stage 4 — extended-suite feasibility spike
 
+> **Historical.** Written against the snapshots that preceded draft-02: the vector
+> numbers below (E.13, E.15.1, E.17.1) are those snapshots' Appendix E. The
+> AES-256-GCM-SIV rewrite is now pinned by draft-sullivan-seal-concrete-01 Appendix
+> D.17.1, and the suite code points are in that draft's Tables 1 and 2. The
+> backend findings and decisions still stand.
+
 The plan gated the exotic suites on availability of a vetted Swift backend. Findings,
 with the decision taken for v1.
 

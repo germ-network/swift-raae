@@ -58,7 +58,8 @@ public struct PayloadInfo: Equatable, Sendable {
 		case epochLengthOutOfRange(UInt8)
 	}
 
-	/// Validate the constraints from §4.4 / §4.5.2.
+	/// Validate the constraints from raae-04 §4.2.1 (`segment_max`) and §4.4.1 (salt,
+	/// `epoch_length`).
 	public func validate() throws {
 		guard salt.count == 32 else { throw ValidationError.saltLength(salt.count) }
 		guard segmentMax >= 4096 else {

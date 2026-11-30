@@ -8,8 +8,12 @@ import Foundation
 /// applications must freeze an object before a per-key, per-object, or aggregate budget is
 /// exceeded — the CEK cannot be rotated in place, so continued writing needs a new
 /// object under a fresh CEK. The SEAL engine's writer meters these bounds with hard caps;
-/// a host driving the core directly owns the accounting, as it does the aggregate
-/// allocation of §5.8.2 and the verification attempts that §5.8.7.4 counts in `L_obj`.
+/// a host driving the core directly owns the accounting.
+///
+/// Whatever drives the writer, two things stay with the host: the allocation of the
+/// aggregate target across all its objects and keys (§5.8.2: "Only the consuming
+/// protocol can see that scope"), and metering verification attempts, whose blocks
+/// §5.8.7.4 counts in `L_obj` but "which the encryptor does not observe".
 public struct UsageBudget: Equatable, Sendable {
 	/// `log2` of allowed segment encryptions per **epoch key**: the random-nonce
 	/// collision pool (§5.8.7.1) in random mode, or the structural cap `r` (2^r segment

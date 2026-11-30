@@ -4,8 +4,8 @@ import Testing
 
 @testable import SEAL
 
-/// The rewriter: `RewriteSeg` over a verified `SEAL-RW-v1` object (§4.9.2),
-/// with the accumulator recomputed internally from the verified tags and the §5.9
+/// The rewriter: `RewriteSeg` over a verified `SEAL-RW-v1` object (raae-04 §4.9.2),
+/// with the accumulator recomputed internally from the verified tags and the §5.8
 /// budgets continued from the persisted ``SEALUsageState``.
 @Suite("SEAL rewriter")
 struct SEALRewriteTests {

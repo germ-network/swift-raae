@@ -1,6 +1,6 @@
 import RAAE
 
-/// The public, storable per-object values fixed at `StartEnc` (§3.2): the
+/// The public, storable per-object values fixed at `StartEnc` (raae-04 §3.2): the
 /// `payload_info` (which carries the per-object salt) and the commitment. Neither is
 /// secret; both are needed to start decryption. The raAE `G` is deliberately absent —
 /// it is never stored (§4.6); the decryptor re-supplies it from application context.
@@ -19,7 +19,8 @@ public struct SealedObjectHeader: Equatable, Sendable {
 }
 
 /// One encrypted segment as the engine emits and consumes it. The host owns
-/// placement/serialization (§2.1; the §4.11 layouts are informative).
+/// placement/serialization (raae-04 §2.1; seal-concrete-01 §4 says the construction
+/// "mandates none" of its layouts).
 public struct SealedSegment: Equatable, Sendable {
 	public let position: SegmentPosition
 	/// The stored per-segment nonce: `Nn` octets in random nonce mode, `nil` in

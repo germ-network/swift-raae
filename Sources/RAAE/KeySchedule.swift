@@ -2,7 +2,8 @@ import Crypto
 import Foundation
 import SecretBytes
 
-/// The payload schedule (draft §4.5.1–4.5.2): the keys derived deterministically from
+/// The payload schedule (draft-sullivan-cfrg-raae-04 §4.5.1–4.5.2; bare section numbers
+/// in this file are raae-04's): the keys derived deterministically from
 /// the CEK and `payload_info`. Holds the resolved suite backends for the message.
 ///
 /// The derived **secret** keys (`payloadKey`, `snapKey`, `nonceBase`, and per-segment
@@ -10,7 +11,7 @@ import SecretBytes
 /// never exposed through any public API — and are held as zeroizing `SymmetricKey` /
 /// `SecretBytes` values so they are scrubbed when the *last reference* to the key is
 /// released (so on a `startDecrypt` mismatch, dropping the rejected schedule satisfies
-/// the §4.6 SHOULD to zeroize derived key material — callers must not retain it). The
+/// §4.9.1.2's "SHOULD zeroize derived key material" — callers must not retain it). The
 /// `commitment` is a public authenticator, not a secret.
 public struct PayloadSchedule {
 	public let protocolID: [UInt8]
@@ -39,7 +40,7 @@ public struct PayloadSchedule {
 	/// for a single live writer.
 	public var isWriteOnceProfile: Bool { protocolID == ProtocolID.immutable }
 
-	/// Minimum commitment length (§4.6). At this 16-octet draft floor the
+	/// Minimum commitment length (§4.2.3: "at least 16"). At this 16-octet floor the
 	/// key-committing property has only ~2^64 collision resistance — a multi-key
 	/// adversary searching for two CEKs sharing one commitment works at the birthday
 	/// bound of the truncated output. Keep the default full-`Nh` commitment unless an
@@ -54,15 +55,16 @@ public struct PayloadSchedule {
 		min(255 * kdf.outputSize, Framing.maxLiteralLength)
 	}
 
-	/// The draft fixes the CEK at 32 octets (§4.5).
+	/// The draft fixes the CEK at 32 octets (§4.2.4).
 	public static let cekLength = 32
 
 	public enum ScheduleError: Error, Equatable {
 		case unsupportedAEAD(UInt16)
 		case unsupportedKDF(UInt16)
-		/// `snap_id` was not a known Table-9 code point (``SnapID``). Unknown values are
-		/// rejected like unknown `aead_id`/`kdf_id` — the field is committed into the
-		/// KDF, so silently accepting one would bind parameters this build cannot honor.
+		/// `snap_id` was not a known code point (seal-concrete-01 Table 3, ``SnapID``).
+		/// Unknown values are rejected like unknown `aead_id`/`kdf_id` — the field is
+		/// committed into the KDF, so silently accepting one would bind parameters this
+		/// build cannot honor.
 		case unsupportedSnapID(UInt16)
 		/// The `(nonce_mode, snap_id)` tuple is not valid for the named profile
 		/// (seal-concrete-01 §3.2, Table 5): `SEAL-RW-v1` requires a snapshot
@@ -159,9 +161,10 @@ public struct PayloadSchedule {
 			throw ScheduleError.unsupportedSnapID(payloadInfo.snapID)
 		}
 		// Derived nonce mode fixes each segment's nonce, so a rewrite would reuse it.
-		// §4.5.3.2: with a non-MRAE AEAD the mode MUST be confined to a write-once
-		// profile. Permit the pairing only under SEAL-RO-v1 (each segment encrypted
-		// exactly once); any other protocol ID — including unknown ones — stays strict.
+		// §4.5.3.2: with a non-MRAE AEAD the mode "MUST be confined to a profile whose
+		// discipline never re-encrypts" a segment. Permit the pairing only under
+		// SEAL-RO-v1 (each segment encrypted exactly once); any other protocol ID —
+		// including unknown ones — stays strict.
 		let isWriteOnce = protocolID == ProtocolID.immutable
 		guard !(payloadInfo.nonceMode == .derived && !aead.isMRAE && !isWriteOnce) else {
 			throw ScheduleError.derivedModeRequiresMRAE(payloadInfo.aeadID)
@@ -229,7 +232,8 @@ public struct PayloadSchedule {
 		}
 	}
 
-	/// Verify a published commitment against this schedule's, in constant time (§4.6).
+	/// Verify a published commitment against this schedule's, in constant time (§4.6; §6.10
+	/// requires the comparison be constant-time).
 	///
 	/// A reader **MUST** call this (or obtain the schedule via ``startDecrypt(protocolID:cek:payloadInfo:publishedCommitment:expectedCommitmentLength:globalAssociatedData:)``)
 	/// and abandon decryption on a throw — a mismatch means the wrong CEK or parameters and

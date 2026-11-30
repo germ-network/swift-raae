@@ -6,7 +6,7 @@ import Testing
 /// Named-instantiation parameter presets (seal-concrete-01 §7, Table 10). The rows bind a
 /// serialization layout, which the engine does not ship — covered by the doc caveat,
 /// asserted here only as parameters.
-@Suite("SEAL named-instantiation schemes (Table 10)")
+@Suite("SEAL named-instantiation schemes (seal-concrete-01 Table 10)")
 struct SEALSchemeTests {
 	@Test func rowParametersMatchTable10() throws {
 		let rows: [(SEALScheme, SEALProfile, UInt32, PayloadInfo.NonceMode, UInt8)] = [

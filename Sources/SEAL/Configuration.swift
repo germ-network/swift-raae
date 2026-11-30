@@ -37,8 +37,8 @@ public enum SEALError: Error, Equatable {
 	/// nonce mode (`Np = Nn` in random mode, `Np = 0` in derived mode).
 	case nonceMetadataMismatch
 	/// ``SEALConfiguration/resumeWriting(cek:header:snapshot:segments:usageState:globalAssociatedData:)``
-	/// on a `SEAL-RO-v1` configuration: "an encryptor MUST NOT rewrite a segment once
-	/// it has been written" (§4.10.2).
+	/// on a `SEAL-RO-v1` configuration: "an encryptor under SEAL-RO-v1 MUST NOT
+	/// rewrite a segment once it has been written" (seal-concrete-01 §3.2).
 	case writeOnceProfileForbidsRewrite
 	/// `rewrite(_:replacing:)` was handed a segment whose `(index, tag)` is not in
 	/// the set the rewriter verified at resume (unknown index, or a stale copy from
@@ -47,7 +47,7 @@ public enum SEALError: Error, Equatable {
 	/// A derived-nonce MRAE encryption would take `L_obj * B_obj` past the object's
 	/// workload limit (raae-04 §5.8.7.4). Always a hard stop: the object is frozen.
 	case workloadBudgetExceeded
-	/// A reduced immutable linear layout operation (§4.11.4) on a `SEAL-RW-v1`
+	/// A reduced immutable linear layout operation (seal-concrete-01 §4.5) on a `SEAL-RW-v1`
 	/// configuration. The reduction assumes `Np = 0` and `Na = 0`, which only the
 	/// immutable profile guarantees, so the stride math does not apply.
 	case immutableLayoutRequiresReadOnlyProfile
@@ -67,8 +67,9 @@ public enum SEALError: Error, Equatable {
 	/// A ``SEALEnvelope`` profile octet other than `0x00` (read-only). The envelope
 	/// wraps the immutable layout; `0x01` is reserved for a future read-write one.
 	case unsupportedEnvelopeProfile(UInt8)
-	/// A `segment_max` outside ``SEALEnvelope/supportedSegmentMaxValues`` (§4.10):
-	/// either not one SEAL defines, or one the core's looser §4.2.1 rule admits.
+	/// A `segment_max` outside ``SEALEnvelope/supportedSegmentMaxValues``
+	/// (seal-concrete-01 §3.1): either not one SEAL defines, or one the core's looser
+	/// raae-04 §4.2.1 rule admits.
 	case unsupportedEnvelopeSegmentMax(UInt32)
 	/// A `SEAL-RO-v1` object with no segments. With no snapshot authenticator, raae-04
 	/// §4.7.4 says such a profile "MUST NOT produce the empty object": an empty object
@@ -84,7 +85,7 @@ public enum SEALError: Error, Equatable {
 ///
 /// > Important: every spec instantiation also **binds a serialization layout**
 /// > (Table 10: linear for simple/editable, aligned for memory/compact, split for
-/// > disk). This package ships one — the reduced immutable linear layout (§4.5),
+/// > disk). This package ships one — the reduced immutable linear layout (§4.5 there),
 /// > via ``SEALConfiguration/seal(_:cek:globalAssociatedData:)`` — so ``simple``
 /// > together with that container is a complete `SEAL-simple(aead_id, kdf_id)`.
 /// > The other rows remain *parameter sets*: a host claiming one on the wire must
@@ -96,7 +97,8 @@ public enum SEALError: Error, Equatable {
 public enum SEALScheme: CaseIterable, Equatable, Sendable {
 	/// `SEAL-simple`: write-once content read whole. `SEAL-RO-v1`, 65536,
 	/// derived nonce, epoch_length 32, linear layout in its reduced immutable form
-	/// (§4.5 — shipped here, see ``SEALConfiguration/seal(_:cek:globalAssociatedData:)``).
+	/// (seal-concrete-01 §4.5 — shipped here, see
+	/// ``SEALConfiguration/seal(_:cek:globalAssociatedData:)``).
 	case simple
 	/// `SEAL-editable`: the basic mutable object. `SEAL-RW-v1`, 65536, random nonce,
 	/// epoch_length 16.
@@ -142,7 +144,7 @@ public struct SEALConfiguration: Sendable {
 	public let profile: SEALProfile
 	public let aeadID: UInt16
 	public let kdfID: UInt16
-	/// Maximum segment size in octets; a validated power of two ≥ 4096 (§4.4).
+	/// Maximum segment size in octets; a validated power of two ≥ 4096 (raae-04 §4.2.1).
 	public let segmentMax: UInt32
 	/// `r ∈ [0, 63]`; each epoch key covers `2^r` consecutive segment indices.
 	public let epochLength: UInt8
@@ -226,7 +228,8 @@ public struct SEALConfiguration: Sendable {
 		}
 		let mode =
 			nonceMode ?? ((profile == .readOnly || aead.isMRAE) ? .derived : .random)
-		// Table 13: RO pins derived; RW admits derived only with an MRAE AEAD.
+		// seal-concrete-01 §3.2, Table 5: RO pins derived; RW admits derived only with an
+		// MRAE AEAD.
 		if profile == .readOnly, mode != .derived {
 			throw PayloadSchedule.ScheduleError.invalidProfileTuple(
 				nonceMode: mode, snapID: SnapID.none)
@@ -258,7 +261,7 @@ public struct SEALConfiguration: Sendable {
 		return info
 	}
 
-	/// Generate a fresh 32-octet CEK (§4.5) from the system CSPRNG.
+	/// Generate a fresh 32-octet CEK (raae-04 §4.2.4) from the system CSPRNG.
 	///
 	/// - Note: the CEK is a `SymmetricKey`, held in zeroizing storage and scrubbed
 	///   when the last reference is released — a host persisting CEKs long-term

@@ -4,7 +4,7 @@ import SecretBytes
 
 extension SEALConfiguration {
 	/// Resume a sealed `SEAL-RW-v1` object for in-place rewriting (raAE `RewriteSeg`,
-	/// §3.3 / §4.9.2).
+	/// raae-04 §3.3 / §4.9.2).
 	///
 	/// The constructor performs the full read-path verification before anything can
 	/// be rewritten: commitment (§4.6, via the same path as
@@ -17,11 +17,11 @@ extension SEALConfiguration {
 	/// - Parameter segments: the object's complete current segment set (any order).
 	/// - Parameter usageState: the usage counters persisted when the object was
 	///   last frozen (``SealedObject/usageState`` or ``SEALRewriter/usageState``).
-	///   Required: budgets MUST survive a freeze, and the engine cannot reconstruct
+	///   Required: usage tracking is a MUST (raae-04 §5.8.5), and the engine cannot reconstruct
 	///   how many encryptions a key has absorbed.
 	/// - Throws: ``SEALError/writeOnceProfileForbidsRewrite`` under `SEAL-RO-v1` —
-	///   "an encryptor MUST NOT rewrite a segment once it has been written"
-	///   (§4.10.2).
+	///   "an encryptor under SEAL-RO-v1 MUST NOT rewrite a segment once it has been
+	///   written" (seal-concrete-01 §3.2).
 	public func resumeWriting(
 		cek: SymmetricKey, header: SealedObjectHeader, snapshot: [UInt8],
 		segments: [SealedSegment], usageState: SEALUsageState,

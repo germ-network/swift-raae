@@ -6,7 +6,7 @@ import Testing
 @testable import SEAL
 
 /// The self-describing envelope: the pinned prefix encoding, that it leaves the wrapped
-/// §4.11.4 object untouched, config-free reading, and the allowlist and tamper
+/// seal-concrete-01 §4.5 object untouched, config-free reading, and the allowlist and tamper
 /// behaviour the prefix's lack of authentication depends on.
 @Suite("SEAL envelope")
 struct SEALEnvelopeTests {
@@ -167,7 +167,8 @@ struct SEALEnvelopeTests {
 		#expect(throws: SEALError.unsupportedEnvelopeProfile(0x01)) {
 			_ = try SEALEnvelope.parse(retagged(envelope, 5..<6, [0x01]))
 		}
-		// 4096 satisfies the core's §4.2.1 rule but is not one of SEAL's §4.10 sizes.
+		// 4096 satisfies the core's raae-04 §4.2.1 rule but is not one of the sizes
+		// seal-concrete-01 §3.1 supports.
 		#expect(throws: SEALError.unsupportedEnvelopeSegmentMax(4096)) {
 			_ = try SEALEnvelope.parse(
 				retagged(envelope, 10..<14, [0x00, 0x00, 0x10, 0x00]))

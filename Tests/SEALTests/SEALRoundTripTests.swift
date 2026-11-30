@@ -4,10 +4,10 @@ import Testing
 
 @testable import SEAL
 
-/// End-to-end engine lifecycle per the spec's write/read paths (§4.9): StartEnc →
+/// End-to-end engine lifecycle per the spec's write/read paths (raae-04 §4.9): StartEnc →
 /// EncSeg* → snapshot, then StartDec → SnapVerify → DecSeg*. The byte-exactness of
-/// every derivation the engine delegates to is pinned by the core's Appendix F
-/// vector suites; these tests cover the engine's own guarantees.
+/// every derivation the engine delegates to is pinned by the core's
+/// seal-concrete-01 Appendix D vector suites; these tests cover the engine's own guarantees.
 @Suite("SEAL engine round trips")
 struct SEALRoundTripTests {
 	let plaintexts: [[UInt8]] = [[1, 2, 3], [4, 5], [6, 7, 8, 9]]
@@ -105,7 +105,7 @@ struct SEALRoundTripTests {
 		#expect(throws: SEALError.noSnapshotAuthenticator) {
 			try reader.verifySnapshot([], segments: segments)
 		}
-		// The finality rule is the sole truncation defense (§4.10.2).
+		// The finality rule is the sole truncation defense (raae-04 §4.9.1.2).
 		try reader.verifyFinality(positions: segments.map(\.position))
 		#expect(throws: SEALError.incompleteSegmentSet) {
 			try reader.verifyFinality(

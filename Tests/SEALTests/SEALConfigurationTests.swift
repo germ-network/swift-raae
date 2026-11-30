@@ -6,11 +6,11 @@ import Testing
 @Suite("SEAL configuration")
 struct SEALConfigurationTests {
 	@Test func nonceModeAndSnapshotFollowProfile() throws {
-		// RO ⇒ derived + snap none, any AEAD (§4.10.2 Table 13).
+		// RO ⇒ derived + snap none, any AEAD (seal-concrete-01 §3.2, Table 5).
 		let roGCM = try SEALConfiguration(profile: .readOnly, aeadID: 0x0002, kdfID: 0x0001)
 		#expect(roGCM.nonceMode == .derived)
 		#expect(roGCM.snapID == SnapID.none)
-		// RW ⇒ masked multiset hash; nonce mode is the AEAD's Table-9 default.
+		// RW ⇒ masked multiset hash; nonce mode is derived for an MRAE AEAD and random otherwise.
 		let rwGCM = try SEALConfiguration(
 			profile: .readWrite, aeadID: 0x0002, kdfID: 0x0001)
 		#expect(rwGCM.nonceMode == .random)

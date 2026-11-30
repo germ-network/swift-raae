@@ -4,7 +4,7 @@ import Testing
 
 @testable import RAAE
 
-@Suite("KDF (§4.3)")
+@Suite("KDF (raae-04 §4.3)")
 struct KDFTests {
 	@Test func hkdfParameters() {
 		#expect(makeHKDFSHA256().outputSize == 32)

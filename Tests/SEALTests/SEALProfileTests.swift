@@ -5,7 +5,7 @@ import Testing
 @Suite("SEAL profiles and engine caps")
 struct SEALProfileTests {
 	@Test func protocolIDsMatchSpec() {
-		// §4.10.2 wire identifiers, pinned both against the core constants and the
+		// seal-concrete-01 Table 5 wire identifiers, pinned both against the core constants and the
 		// literal ASCII bytes so neither side can drift silently.
 		#expect(SEALProfile.readOnly.protocolID == ProtocolID.immutable)
 		#expect(SEALProfile.readWrite.protocolID == ProtocolID.mutable)

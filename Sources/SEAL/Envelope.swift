@@ -10,12 +10,14 @@ import RAAE
 /// ```
 ///
 /// > Important: this framing is **ours, not the draft's**. The wrapped `object` is an
-/// > unmodified reduced immutable linear layout (§4.11.4) — drop ``objectOffset``
+/// > unmodified reduced immutable linear layout (seal-concrete-01 §4.5) — drop ``objectOffset``
 /// > octets and what remains is byte-identical to what
 /// > ``SEALConfiguration/seal(_:cek:globalAssociatedData:)`` produces, and is what a
 /// > conforming implementation of another language will read. The draft delegates this
-/// > layer to the consuming protocol (§4.11.2 reserves "an arbitrary-length prefix …
-/// > which raAE does not specify"), so nothing here is claimed as spec conformance.
+/// > layer to the consuming protocol (seal-concrete-01 §4 says the construction
+/// > "mandates none" of its layouts, and §4.2 places "an arbitrary-length prefix …
+/// > which raAE does not specify" ahead of the aligned one), so nothing here is
+/// > claimed as spec conformance.
 ///
 /// Without it, a stored object is not self-describing: `kdf_id` fixes `Nh`, which fixes
 /// the header width, so a reader must already know the suite to find the first segment
@@ -67,8 +69,8 @@ public struct SEALEnvelope: Sendable {
 	/// Width of the prefix in ``currentVersion``; see ``objectOffset`` for the value
 	/// that survives a version change.
 	public static let prefixByteCount = 15
-	/// `segment_max` values SEAL defines (§4.10). Narrower than the core's power-of-two
-	/// ≥ 4096 rule (§4.2.1) — see ``SEALConfiguration/envelopePrefix``.
+	/// `segment_max` values SEAL defines (seal-concrete-01 §3.1). Narrower than the core's
+	/// power-of-two ≥ 4096 rule (raae-04 §4.2.1) — see ``SEALConfiguration/envelopePrefix``.
 	public static let supportedSegmentMaxValues: Set<UInt32> = [16384, 65536]
 
 	/// The only profile octet accepted; `0x01` is reserved for a read-write layout.
@@ -108,10 +110,10 @@ extension SEALConfiguration {
 	///
 	/// The `segment_max` check is deliberately stricter than
 	/// ``SEALConfiguration/init(profile:aeadID:kdfID:segmentMax:epochLength:)``, which
-	/// takes the parameterized construction's power-of-two ≥ 4096 (§4.2.1) while §4.10
-	/// gives SEAL only 16384 and 65536. Applying it here as well as at parse keeps the
-	/// two directions symmetric: no configuration can produce an envelope that its own
-	/// parser would reject. Bare ``seal(_:cek:globalAssociatedData:)`` is unaffected and
+	/// takes the parameterized construction's power-of-two ≥ 4096 (raae-04 §4.2.1) while
+	/// seal-concrete-01 §3.1 gives SEAL only 16384 and 65536. Applying it here as well as
+	/// at parse keeps the two directions symmetric: no configuration can produce an
+	/// envelope that its own parser would reject. Bare ``seal(_:cek:globalAssociatedData:)`` is unaffected and
 	/// keeps the looser rule.
 	public var envelopePrefix: Data {
 		get throws {

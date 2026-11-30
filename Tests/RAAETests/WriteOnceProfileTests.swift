@@ -3,7 +3,7 @@ import Testing
 
 @testable import RAAE
 
-/// The §4.5.3.2 write-once relaxation: derived nonce mode with a non-MRAE AEAD is
+/// The raae-04 §4.5.3.2 write-once relaxation: derived nonce mode with a non-MRAE AEAD is
 /// permitted under the `SEAL-RO-v1` profile only — each segment is encrypted exactly
 /// once, so its fixed derived nonce is never reused. Any other protocol ID (including
 /// unknown ones) keeps the strict MRAE gate.
@@ -26,7 +26,8 @@ struct WriteOnceProfileTests {
 
 	@Test func derivedNonMRAEAllowedUnderWriteOnce() throws {
 		// AES-256-GCM (0x0002) and ChaCha20-Poly1305 (0x001D) are non-MRAE; §4.5.3.2
-		// confines them to a write-once profile in derived mode — SEAL-RO-v1 qualifies.
+		// confines them to a write-once or append-only profile in derived mode —
+		// SEAL-RO-v1 qualifies.
 		for id in [UInt16(0x0002), 0x001D] {
 			let schedule = try makeSchedule(
 				protocolID: ProtocolID.immutable, aeadID: id)

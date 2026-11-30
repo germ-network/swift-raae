@@ -16,7 +16,7 @@ struct EpochGroupingTests {
 	}
 }
 
-@Suite("Derived nonce mode (§4.5.3)")
+@Suite("Derived nonce mode (raae-04 §4.5.3)")
 struct DerivedNonceTests {
 	/// `nonce(i) = nonce_base XOR ((i<<1)|is_final)` in the low octets.
 	@Test func derivedNonceFormula() throws {

@@ -2,10 +2,10 @@ import Testing
 
 @testable import RAAE
 
-@Suite("Suite registry (Tables 7–8)")
+@Suite("Suite registry (seal-concrete-01 Tables 1 and 2)")
 struct SuiteRegistryTests {
 	@Test func resolvesKnownAEADs() {
-		// IANA AEAD code points (Table 7).
+		// IANA AEAD code points (seal-concrete-01 Table 1).
 		#expect(SuiteRegistry.aead(id: 0x0001)?.keyLength == 16)  // AES-128-GCM
 		#expect(SuiteRegistry.aead(id: 0x0002)?.keyLength == 32)  // AES-256-GCM
 		#expect(SuiteRegistry.aead(id: 0x001D)?.id == 0x001D)  // ChaCha20-Poly1305

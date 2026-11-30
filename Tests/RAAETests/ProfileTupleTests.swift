@@ -6,7 +6,7 @@ import Testing
 /// named profile — SEAL-RW-v1 requires a snapshot authenticator (random nonce, or
 /// derived with an MRAE AEAD); SEAL-RO-v1 requires derived nonce. An encryptor MUST set
 /// a valid tuple and a decryptor MUST reject an invalid one.
-@Suite("Profile (nonce_mode, snap_id) tuples (Table 5)")
+@Suite("Profile (nonce_mode, snap_id) tuples (seal-concrete-01 Table 5)")
 struct ProfileTupleTests {
 	func makeSchedule(
 		protocolID: [UInt8], aeadID: UInt16, nonceMode: PayloadInfo.NonceMode,
@@ -68,7 +68,7 @@ struct ProfileTupleTests {
 	}
 
 	@Test func unknownProtocolIDsAreNotTupleConstrained() throws {
-		// Custom profiles carry their own rules: the Table 5 tuples do not apply,
+		// Custom profiles carry their own rules: the seal-concrete-01 Table 5 tuples do not apply,
 		// but the strict MRAE gate for derived mode still does.
 		_ = try makeSchedule(
 			protocolID: Array("CUSTOM-v1".utf8), aeadID: 0x0002, nonceMode: .random,
