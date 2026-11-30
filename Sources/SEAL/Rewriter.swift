@@ -32,19 +32,6 @@ extension SEALConfiguration {
 			segments: segments, usageState: usageState,
 			globalAssociatedData: globalAssociatedData, advantageLog2: 32)
 	}
-
-	/// Test seam: a rewriter with a non-default advantage target
-	/// (larger values shrink the budgets so tests can reach them).
-	static func resumeWritingForTesting(
-		configuration: SEALConfiguration, cek: SymmetricKey, header: SealedObjectHeader,
-		snapshot: [UInt8], segments: [SealedSegment], usageState: SEALUsageState,
-		advantageLog2: Int
-	) throws -> SEALRewriter {
-		try SEALRewriter(
-			configuration: configuration, cek: cek, header: header,
-			snapshot: snapshot, segments: segments, usageState: usageState,
-			globalAssociatedData: [], advantageLog2: advantageLog2)
-	}
 }
 
 /// In-place segment replacement over a verified `SEAL-RW-v1` object: each

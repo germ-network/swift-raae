@@ -102,7 +102,7 @@ client can fetch and open one segment at a time — and resume an interrupted do
 
 ```swift
 let geometry = try config.linearGeometry(objectByteCount: contentLength)
-let index = geometry.segmentIndex(containingPlaintextOffset: 5_000)!
+let index = UInt64(5_000 / config.segmentMax)   // segment holding plaintext offset 5_000
 let bytes = try await fetch(range: geometry.byteRange(ofSegment: index)!)
 
 let reader = try config.startDecryption(cek: cek, headerBlock: headerBytes)
@@ -110,17 +110,20 @@ let chunk = try reader.decrypt(block: bytes, at: geometry.position(ofSegment: in
 ```
 
 Under the immutable profile no snapshot runs, so completeness rests on the final
-segment opening with `is_final = 1` — see `SEALLinearPrefix` for the progressive-read
-rules.
+segment opening with `is_final = 1`; an interior block proves nothing about
+completeness.
 
 A stored object carries no suite descriptor — `kdf_id` fixes the header width, so a
 reader must know the suite before it can find the first segment. `SEALEnvelope` adds a
 15-octet prefix that carries it, so a blob is self-describing and readable without a
-configuration in hand:
+configuration in hand: `config.envelopePrefix` is the prefix to store ahead of an
+object, and `SEALEnvelope.parse` resolves the suite from it.
 
 ```swift
-let envelope = try config.sealEnvelope(payload, cek: cek)
-let back = try SEALEnvelope.open(envelope, cek: cek)   // suite resolved from the prefix
+let blob = try config.envelopePrefix + config.seal(payload, cek: cek)
+let envelope = try SEALEnvelope.parse(blob)   // suite resolved from the prefix
+let back = try envelope.configuration.open(
+    blob.dropFirst(envelope.objectOffset), cek: cek)
 ```
 
 The prefix is our framing, not the drafts' (seal-concrete-01 §4 mandates no layout and

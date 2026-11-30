@@ -4,11 +4,11 @@ import Testing
 
 @testable import RAAE
 
-/// The swift-crypto 5.0 span fast path and the pre-5.0 array path must agree
-/// byte-for-byte — the whole point of the custody change is that it moves *where* a
-/// secret lives, never what the derivation or the AEAD computes. `forceArrayPath`
-/// selects the array path at every decision point, so one process can diff the two
-/// against each other and against the published Appendix D bytes.
+/// The span-based and array-based paths must agree byte-for-byte — the custody change
+/// moves *where* a secret lives (KDF framing tail, accumulator XOR), never what the
+/// derivation computes. `forceArrayPath` selects the array path at every decision
+/// point, so one process can diff the two against each other and against the
+/// published Appendix D bytes.
 ///
 /// `.serialized`: the seam is process-global.
 @Suite("Array path vs span path equivalence", .serialized)
@@ -78,46 +78,8 @@ struct PathEquivalenceTests {
 		#expect(span.ciphertext == published)
 	}
 
-	@Test func chachaSegmentAgreesAcrossPaths() throws {
-		// The D.1 case above exercises AES-256-GCM. ChaChaPoly has its own span path,
-		// so diff it too; AES-128-GCM shares the GCM fast path (residual risk only in
-		// the 16-octet key length) and `AES.GCM._SIV` has no span surface at all.
-		let info = PayloadInfo(
-			aeadID: 0x001D, segmentMax: 16384, kdfID: 0x0001,
-			snapID: SnapID.maskedMultisetHash, nonceMode: .random, epochLength: 16,
-			salt: [UInt8](repeating: 0x07, count: 32))
-		let cek = SymmetricKey(data: [UInt8](repeating: 0x44, count: 32))
-		let plaintext = [UInt8](repeating: 0x2C, count: 96)
-		let nonce = [UInt8](repeating: 0x5E, count: 12)
-		let position = SegmentPosition(index: 5, isFinal: true)
-
-		func sealThenOpen() throws -> (ciphertext: [UInt8], plaintext: [UInt8]) {
-			let schedule = try PayloadSchedule(
-				protocolID: ProtocolID.mutable, cek: cek, payloadInfo: info)
-			let ciphertext = try Segment.encryptRandom(
-				schedule: schedule, position: position, associatedData: [],
-				plaintext: plaintext, nonce: nonce
-			).ciphertext
-			let opened = try Segment.decryptRandom(
-				schedule: schedule, position: position, associatedData: [],
-				nonce: nonce, ciphertext: ciphertext)
-			return (ciphertext, opened)
-		}
-
-		defer { forceArrayPath = false }
-		forceArrayPath = false
-		let span = try sealThenOpen()
-		forceArrayPath = true
-		let array = try sealThenOpen()
-
-		#expect(span.ciphertext == array.ciphertext)
-		#expect(span.plaintext == array.plaintext)
-		#expect(span.plaintext == plaintext)
-	}
-
 	@Test func derivedModeScheduleAndSegmentAgreeAcrossPaths() throws {
-		// Derived + MRAE (`SEAL-compact`-shaped): exercises `nonce_base` derivation and
-		// the in-place AES-GCM-SIV path, which has no span surface and must be identical.
+		// Derived + MRAE (`SEAL-compact`-shaped): exercises `nonce_base` derivation.
 		let info = PayloadInfo(
 			aeadID: 0x001F, segmentMax: 16384, kdfID: 0x0001,
 			snapID: SnapID.maskedMultisetHash, nonceMode: .derived, epochLength: 16,
@@ -145,4 +107,19 @@ struct PathEquivalenceTests {
 		#expect(span.key == array.key)
 		#expect(span.ct == array.ct)
 	}
+
+	#if !canImport(CryptoKit)
+		/// Off Apple platforms the zeroizing framing must be compiled in. If the span
+		/// gate ever evaluates false here, this stops compiling instead of every path
+		/// silently falling back to heap framing.
+		@Test func zeroizingFramingIsCompiledWithoutCryptoKit() {
+			let ikm: [UInt8] = [0xAA, 0xBB, 0xCC]
+			let framed = HKDFKeyDerivation<SHA256>.zeroizingExtractInput(
+				prefix: [0x01, 0x02], ikmByteCount: ikm.count,
+				ikm: SymmetricKey(data: ikm))
+			#expect(
+				framed.withUnsafeBytes { Array($0) } == [0x01, 0x02, 0x00, 0x03]
+					+ ikm)
+		}
+	#endif
 }

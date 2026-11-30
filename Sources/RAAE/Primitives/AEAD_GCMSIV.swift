@@ -19,14 +19,7 @@ struct AES256GCMSIV: AEAD {
 	func seal(key: SymmetricKey, nonce: [UInt8], aad: [UInt8], plaintext: [UInt8]) throws
 		-> [UInt8]
 	{
-		guard key.bitCount == keyLength * 8 else {
-			throw AEADError.invalidParameters(
-				"key must be \(keyLength) octets, got \(key.bitCount / 8)")
-		}
-		guard nonce.count == nonceLength else {
-			throw AEADError.invalidParameters(
-				"nonce must be \(nonceLength) octets, got \(nonce.count)")
-		}
+		try validate(key: key, nonce: nonce)
 		let box = try AES.GCM._SIV.seal(
 			plaintext,
 			using: key,
@@ -39,20 +32,8 @@ struct AES256GCMSIV: AEAD {
 	func open(key: SymmetricKey, nonce: [UInt8], aad: [UInt8], ciphertext: [UInt8]) throws
 		-> [UInt8]
 	{
-		guard key.bitCount == keyLength * 8 else {
-			throw AEADError.invalidParameters(
-				"key must be \(keyLength) octets, got \(key.bitCount / 8)")
-		}
-		guard nonce.count == nonceLength else {
-			throw AEADError.invalidParameters(
-				"nonce must be \(nonceLength) octets, got \(nonce.count)")
-		}
-		guard ciphertext.count >= tagLength else {
-			throw AEADError.invalidParameters(
-				"ciphertext shorter than tag (\(tagLength) octets)")
-		}
-		let ct = Array(ciphertext.prefix(ciphertext.count - tagLength))
-		let tag = Array(ciphertext.suffix(tagLength))
+		try validate(key: key, nonce: nonce)
+		let (ct, tag) = try splitTag(ciphertext)
 		do {
 			let box = try AES.GCM._SIV.SealedBox(
 				nonce: try AES.GCM._SIV.Nonce(data: nonce), ciphertext: ct, tag: tag

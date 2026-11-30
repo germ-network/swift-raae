@@ -215,9 +215,9 @@ struct SEALRoundTripTests {
 		// epochLength 4 puts 16 indices in epoch 0, so the 9th write trips the cap.
 		let config = try SEALConfiguration(
 			profile: .readWrite, aeadID: 0x0002, kdfID: 0x0001, epochLength: 4)
-		let writer = try SEALConfiguration.startEncryptionForTesting(
+		let writer = try SEALWriter(
 			configuration: config, cek: SEALConfiguration.generateCEK(),
-			advantageLog2: 91)
+			globalAssociatedData: [], advantageLog2: 91)
 		for i in 0..<8 {
 			_ = try writer.encrypt(
 				[1], at: SegmentPosition(index: UInt64(i), isFinal: false))

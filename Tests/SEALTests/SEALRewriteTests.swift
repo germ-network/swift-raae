@@ -136,10 +136,11 @@ struct SEALRewriteTests {
 			)
 		}
 		let gcmObject = try gcmWriter.finalize()
-		let gcmRewriter = try SEALConfiguration.resumeWritingForTesting(
+		let gcmRewriter = try SEALRewriter(
 			configuration: gcm, cek: gcmCEK, header: gcmObject.header,
 			snapshot: gcmObject.snapshot!.keyedSnapshot, segments: segments,
-			usageState: gcmObject.usageState, advantageLog2: 91)
+			usageState: gcmObject.usageState, globalAssociatedData: [],
+			advantageLog2: 91)
 		#expect(throws: SEALError.epochBudgetExceeded(epochIndex: 0, limitLog2: 3)) {
 			_ = try gcmRewriter.rewrite([2], replacing: segments[0])
 		}

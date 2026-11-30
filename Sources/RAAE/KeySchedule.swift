@@ -47,10 +47,7 @@ public struct PayloadSchedule {
 	/// interop profile demands the floor.
 	public static let minCommitmentLength = 16
 
-	/// Largest commitment length a given KDF can safely produce: bounded by HKDF's `255·Nh`
-	/// output limit and the uint16 framing of the output length. A commitment never needs to
-	/// exceed `Nh`; this ceiling exists only to reject over-long values with a typed error
-	/// rather than trapping in the KDF.
+	/// Largest commitment length a given KDF can produce; see ``ScheduleError/commitmentTooLong(_:)``.
 	static func maxCommitmentLength(for kdf: KeyDerivation) -> Int {
 		min(255 * kdf.outputSize, Framing.maxLiteralLength)
 	}
@@ -79,7 +76,8 @@ public struct PayloadSchedule {
 		/// Commitment length exceeded what the KDF can emit / the framing can encode
 		/// (`min(255·Nh, 0xFFFE)`). Rejected up front so an over-long (e.g. attacker-supplied)
 		/// `publishedCommitment` cannot trap in `Bytes.uint16` / HKDF `expand` before the
-		/// §4.6 verification runs.
+		/// §4.6 verification runs. A commitment never needs to exceed `Nh`; a longer one adds
+		/// no security.
 		case commitmentTooLong(Int)
 		/// CEK was not exactly `cekLength` (32) octets.
 		case invalidCEKLength(Int)
@@ -183,13 +181,9 @@ public struct PayloadSchedule {
 		guard commitLen >= Self.minCommitmentLength else {
 			throw ScheduleError.commitmentTooShort(commitLen)
 		}
-		// Upper-bound the commitment length. HKDF `expand` emits at most 255·Nh octets and
-		// framing encodes the output length as a uint16, so a larger value would trap in
-		// `Bytes.uint16` (> 0xFFFF) or the HKDF iteration count (> 255·Nh) *before* the §4.6
-		// verification runs — a reachable panic on the verify-before-decrypt path, since
-		// `startDecrypt` derives `commitmentLength` from the (untrusted) published commitment.
-		// A commitment beyond Nh has no security benefit (it truncates one KDF block), so
-		// reject it with a typed error instead of aborting the process.
+		// Reachable from the untrusted published commitment on the verify-before-decrypt
+		// path (`startDecrypt`), so reject with a typed error rather than trap; see
+		// `commitmentTooLong`.
 		guard commitLen <= Self.maxCommitmentLength(for: kdf) else {
 			throw ScheduleError.commitmentTooLong(commitLen)
 		}

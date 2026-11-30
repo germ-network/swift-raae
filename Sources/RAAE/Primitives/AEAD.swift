@@ -51,12 +51,25 @@ extension AEAD {
 				"nonce must be \(nonceLength) octets, got \(nonce.count)")
 		}
 	}
+
+	/// Split `ct || tag` into its parts, rejecting input shorter than the tag.
+	func splitTag(_ ciphertext: [UInt8]) throws -> (ciphertext: [UInt8], tag: [UInt8]) {
+		guard ciphertext.count >= tagLength else {
+			throw AEADError.invalidParameters(
+				"ciphertext shorter than tag (\(tagLength) octets)")
+		}
+		return (
+			Array(ciphertext.prefix(ciphertext.count - tagLength)),
+			Array(ciphertext.suffix(tagLength))
+		)
+	}
 }
 
-/// AES-128-GCM, `aead_id = 0x0001` (seal-concrete-01 Table 1). `Nk=16, Nn=12, Nt=16`.
-struct AES128GCM: AEAD {
-	let id: UInt16 = 0x0001
-	let keyLength = 16
+/// AES-GCM (seal-concrete-01 Table 1): AES-128-GCM `aead_id = 0x0001` (`Nk=16`) and
+/// AES-256-GCM `aead_id = 0x0002` (`Nk=32`), both `Nn=12, Nt=16`.
+struct AESGCM: AEAD {
+	let id: UInt16
+	let keyLength: Int
 	let nonceLength = 12
 	let tagLength = 16
 
@@ -77,63 +90,11 @@ struct AES128GCM: AEAD {
 		-> [UInt8]
 	{
 		try validate(key: key, nonce: nonce)
-		guard ciphertext.count >= tagLength else {
-			throw AEADError.invalidParameters(
-				"ciphertext shorter than tag (\(tagLength) octets)")
-		}
-		let ct = Array(ciphertext.prefix(ciphertext.count - tagLength))
-		let tag = Array(ciphertext.suffix(tagLength))
+		let (ct, tag) = try splitTag(ciphertext)
 		do {
 			let box = try AES.GCM.SealedBox(
 				nonce: try AES.GCM.Nonce(data: nonce), ciphertext: ct, tag: tag)
-			return Array(
-				try AES.GCM.open(
-					box, using: key, authenticating: aad))
-		} catch {
-			throw AEADError.authenticationFailure
-		}
-	}
-}
-
-/// AES-256-GCM, `aead_id = 0x0002` (seal-concrete-01 Table 1). `Nk=32, Nn=12, Nt=16`.
-struct AES256GCM: AEAD {
-	let id: UInt16 = 0x0002
-	let keyLength = 32
-	let nonceLength = 12
-	let tagLength = 16
-
-	func seal(key: SymmetricKey, nonce: [UInt8], aad: [UInt8], plaintext: [UInt8]) throws
-		-> [UInt8]
-	{
-		try validate(key: key, nonce: nonce)
-		let box = try AES.GCM.seal(
-			plaintext,
-			using: key,
-			nonce: try AES.GCM.Nonce(data: nonce),
-			authenticating: aad
-		)
-		return Array(box.ciphertext) + Array(box.tag)
-	}
-
-	func open(key: SymmetricKey, nonce: [UInt8], aad: [UInt8], ciphertext: [UInt8]) throws
-		-> [UInt8]
-	{
-		try validate(key: key, nonce: nonce)
-		guard ciphertext.count >= tagLength else {
-			throw AEADError.invalidParameters(
-				"ciphertext shorter than tag (\(tagLength) octets)")
-		}
-		let ct = Array(ciphertext.prefix(ciphertext.count - tagLength))
-		let tag = Array(ciphertext.suffix(tagLength))
-		do {
-			let box = try AES.GCM.SealedBox(
-				nonce: try AES.GCM.Nonce(data: nonce),
-				ciphertext: ct,
-				tag: tag
-			)
-			return Array(
-				try AES.GCM.open(
-					box, using: key, authenticating: aad))
+			return Array(try AES.GCM.open(box, using: key, authenticating: aad))
 		} catch {
 			throw AEADError.authenticationFailure
 		}
@@ -165,12 +126,7 @@ struct ChaCha20Poly1305: AEAD {
 		-> [UInt8]
 	{
 		try validate(key: key, nonce: nonce)
-		guard ciphertext.count >= tagLength else {
-			throw AEADError.invalidParameters(
-				"ciphertext shorter than tag (\(tagLength) octets)")
-		}
-		let ct = Array(ciphertext.prefix(ciphertext.count - tagLength))
-		let tag = Array(ciphertext.suffix(tagLength))
+		let (ct, tag) = try splitTag(ciphertext)
 		do {
 			let box = try ChaChaPoly.SealedBox(
 				nonce: try ChaChaPoly.Nonce(data: nonce),

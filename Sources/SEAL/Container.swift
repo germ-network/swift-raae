@@ -92,7 +92,7 @@ public struct SEALLinearGeometry: Equatable, Sendable {
 	/// Where the object begins within the stored blob: `0` for a bare object, and the
 	/// prefix width when the object is wrapped (see ``SEALEnvelope``). ``byteRange(ofSegment:)``
 	/// includes it so its ranges address the blob; the plaintext-space accessors do not.
-	public let baseOffset: Int
+	package let baseOffset: Int
 	/// Where segment 0's block starts, measured from the object: `32 + commitment_length`.
 	public let headerByteCount: Int
 	/// `segment_max + Nt` — the width of every block but possibly the last.
@@ -120,7 +120,7 @@ public struct SEALLinearGeometry: Equatable, Sendable {
 	}
 
 	/// Total plaintext octets across all segments.
-	public var plaintextByteCount: Int {
+	package var plaintextByteCount: Int {
 		Int(segmentCount - 1) * segmentMaxByteCount + (finalBlockByteCount - tagLength)
 	}
 
@@ -130,7 +130,7 @@ public struct SEALLinearGeometry: Equatable, Sendable {
 	///   returns. An application that frames its own structure inside segments
 	///   (headers, padding, records) must map its offsets through that format; this
 	///   type knows only the transport layout.
-	public func plaintextRange(ofSegment index: UInt64) -> Range<Int>? {
+	package func plaintextRange(ofSegment index: UInt64) -> Range<Int>? {
 		guard index < segmentCount else { return nil }
 		let start = Int(index) * segmentMaxByteCount
 		let width =
@@ -140,7 +140,7 @@ public struct SEALLinearGeometry: Equatable, Sendable {
 	}
 
 	/// Which segment holds a given raw-plaintext offset; `nil` past the end.
-	public func segmentIndex(containingPlaintextOffset offset: Int) -> UInt64? {
+	package func segmentIndex(containingPlaintextOffset offset: Int) -> UInt64? {
 		guard offset >= 0, offset < plaintextByteCount else { return nil }
 		return UInt64(offset / segmentMaxByteCount)
 	}
@@ -199,7 +199,7 @@ extension SEALConfiguration {
 /// A stored object as far as it has arrived — the shape an interrupted download leaves
 /// behind.
 ///
-/// Reading it (see ``SEALConfiguration/parsePrefix(_:)``):
+/// Reading it (see `SEALConfiguration.parsePrefix(_:)`):
 ///
 /// - `blocks[0..<knownInteriorCount]` are provably interior, because more object
 ///   follows them. Decrypt those now, at their index, with `is_final = 0`.
@@ -211,15 +211,15 @@ extension SEALConfiguration {
 ///   **proves** the object is complete: the derived nonce binds index and finality, so
 ///   no other block can open that way. Failure *before* the transfer ends is expected
 ///   (a torn block); failure *after* it ends means truncation or corruption.
-public struct SEALLinearPrefix: Equatable, Sendable {
-	public let header: SealedObjectHeader
+package struct SEALLinearPrefix: Equatable, Sendable {
+	package let header: SealedObjectHeader
 	/// Whole stride-width blocks; `blocks[k]` is segment `k`.
-	public let blocks: [Data]
+	package let blocks: [Data]
 	/// How many leading blocks are provably interior.
-	public let knownInteriorCount: Int
+	package let knownInteriorCount: Int
 	/// Trailing bytes after the last whole block: a torn interior block, or a complete
 	/// short final segment. Empty when the prefix ended on a block boundary.
-	public let tail: Data
+	package let tail: Data
 	/// Byte offset to resume the fetch from — the start of the first incomplete block,
 	/// so ``tail`` is re-fetched rather than stitched.
 	///
@@ -227,7 +227,7 @@ public struct SEALLinearPrefix: Equatable, Sendable {
 	/// ``SEALConfiguration/parsePrefix(_:)``, the whole blob under
 	/// ``SEALEnvelope/parsePrefix(_:)``. Either way it is the offset to resume *that*
 	/// fetch from.
-	public let resumeOffset: Int
+	package let resumeOffset: Int
 }
 
 extension SEALConfiguration {
@@ -241,7 +241,7 @@ extension SEALConfiguration {
 	/// - Note: the returned blocks copy the fetched ciphertext. Fine at attachment
 	///   scale; a host streaming very large objects should fetch by
 	///   ``SEALLinearGeometry/byteRange(ofSegment:)`` instead.
-	public func parsePrefix(_ bytes: Data) throws -> SEALLinearPrefix {
+	package func parsePrefix(_ bytes: Data) throws -> SEALLinearPrefix {
 		try parsePrefix(bytes, baseOffset: 0)
 	}
 
@@ -273,7 +273,7 @@ extension SEALConfiguration {
 	/// ``parsePrefix(_:)`` and ``startDecryption(cek:headerBlock:globalAssociatedData:)``
 	/// in one step, for a partial download: the commitment is verified once and the
 	/// reader opens whichever blocks did arrive.
-	public func startDecryption(
+	package func startDecryption(
 		cek: SymmetricKey, objectPrefix: Data, globalAssociatedData: Data = Data()
 	) throws -> (reader: SEALReader, prefix: SEALLinearPrefix) {
 		let prefix = try parsePrefix(objectPrefix)

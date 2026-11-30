@@ -44,14 +44,12 @@ import RAAE
 /// and the suite is largely inferable from object length and context regardless, but
 /// the envelope makes it explicit rather than implicit.
 ///
-/// Values derived from a parsed prefix — everything ``geometry(envelopeByteCount:)`` and
-/// ``parsePrefix(_:)`` return — describe what the bytes *claim*, and claim nothing until
-/// ``startDecryption(cek:envelopeBytes:globalAssociatedData:)`` checks the commitment. A
-/// caller sizing a buffer from ``SEALLinearGeometry/plaintextByteCount`` before that
-/// check is sizing it from attacker-influenced input. The allowlist bounds the damage —
-/// `segment_max` is one of two values, so the figure cannot be inflated more than
-/// fourfold, and every block still has to authenticate — but the ordering is worth
-/// keeping straight.
+/// Values derived from a parsed prefix describe what the bytes *claim*, and claim
+/// nothing until the commitment has been checked. A caller sizing a buffer from them
+/// before that check is sizing it from attacker-influenced input. The allowlist bounds
+/// the damage — `segment_max` is one of two values, so the figure cannot be inflated
+/// more than fourfold, and every block still has to authenticate — but the ordering is
+/// worth keeping straight.
 ///
 /// ## Scope
 ///
@@ -134,7 +132,7 @@ extension SEALConfiguration {
 
 	/// Seal a whole payload into a self-describing envelope: ``envelopePrefix`` followed
 	/// by the object ``seal(_:cek:globalAssociatedData:)`` produces.
-	public func sealEnvelope(
+	package func sealEnvelope(
 		_ plaintext: Data, cek: SymmetricKey, globalAssociatedData: Data = Data()
 	) throws -> Data {
 		try sealEnvelope(
@@ -218,7 +216,7 @@ extension SEALEnvelope {
 	/// The returned geometry's byte ranges address the envelope, not the object, so they
 	/// can be issued as range requests against the stored blob unmodified. Its
 	/// plaintext-space accessors are unaffected by the prefix.
-	public func geometry(envelopeByteCount: Int) throws -> SEALLinearGeometry {
+	package func geometry(envelopeByteCount: Int) throws -> SEALLinearGeometry {
 		guard envelopeByteCount >= objectOffset else {
 			throw SEALError.truncatedEnvelope(
 				byteCount: envelopeByteCount, required: objectOffset)
@@ -236,7 +234,7 @@ extension SEALEnvelope {
 	/// as the next range request unmodified. The reading rules are unchanged — see
 	/// ``SEALLinearPrefix``, in particular that the last whole block stays ambiguous
 	/// until more bytes arrive or the transfer ends.
-	public func parsePrefix(_ envelopeBytes: Data) throws -> SEALLinearPrefix {
+	package func parsePrefix(_ envelopeBytes: Data) throws -> SEALLinearPrefix {
 		guard envelopeBytes.count >= objectOffset else {
 			throw SEALError.truncatedEnvelope(
 				byteCount: envelopeBytes.count, required: objectOffset)
@@ -250,7 +248,7 @@ extension SEALEnvelope {
 	/// prefix and header block, or any longer run such as the whole thing.
 	///
 	/// A wrong CEK, a tampered prefix, a wrong `G`, or a corrupted header all fail here.
-	public func startDecryption(
+	package func startDecryption(
 		cek: SymmetricKey, envelopeBytes: Data, globalAssociatedData: Data = Data()
 	) throws -> SEALReader {
 		guard envelopeBytes.count >= objectOffset else {
@@ -266,7 +264,7 @@ extension SEALEnvelope {
 	/// ``parse(_:)`` and ``startDecryption(cek:envelopeBytes:globalAssociatedData:)`` in
 	/// one call — the entry point for reading a blob whose suite is not known in
 	/// advance.
-	public static func startDecryption(
+	package static func startDecryption(
 		cek: SymmetricKey, envelopeBytes: Data, globalAssociatedData: Data = Data()
 	) throws -> (envelope: SEALEnvelope, reader: SEALReader) {
 		let envelope = try parse(envelopeBytes)
@@ -281,7 +279,7 @@ extension SEALEnvelope {
 	///
 	/// As with ``SEALConfiguration/open(_:cek:globalAssociatedData:)`` the final segment
 	/// is opened with `is_final = 1`, so truncation and extension fail authentication.
-	public static func open(
+	package static func open(
 		_ envelope: Data, cek: SymmetricKey, globalAssociatedData: Data = Data()
 	) throws -> Data {
 		let parsed = try parse(envelope)

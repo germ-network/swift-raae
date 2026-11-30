@@ -29,3 +29,10 @@ enum Bytes {
 		Array(string.utf8)
 	}
 }
+
+/// Fresh bytes from the system CSPRNG (`SystemRandomNumberGenerator`:
+/// `arc4random_buf` / `getrandom`).
+package func randomBytes(count: Int) -> [UInt8] {
+	var rng = SystemRandomNumberGenerator()
+	return (0..<count).map { _ in UInt8.random(in: .min ... .max, using: &rng) }
+}

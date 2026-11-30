@@ -249,8 +249,7 @@ what activates it (§6). Nothing in Stage D is required work.
   `seal`/`open` over `Data`, plus the pieces a host needs to avoid holding whole
   objects: `SealedObjectHeader.encoded`/`parseHeader` (header block),
   `SEALLinearGeometry` (byte↔segment map from a byte count alone, including raw
-  plaintext-offset addressing), `SEALLinearPrefix`/`parsePrefix` (interrupted
-  downloads), and `SEALReader.decrypt(block:at:)` (random access). Pinned byte-exact
+  plaintext-offset addressing), and `SEALReader.decrypt(block:at:)` (random access). Pinned byte-exact
   against F.23 in both directions. This makes `.simple` + the container a complete
   `SEAL-simple` named instantiation; the other §4.12 rows stay parameter presets
   because their layouts (aligned, split) and RW linear are still unshipped.

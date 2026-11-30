@@ -3,9 +3,8 @@ import PackageDescription
 
 let package = Package(
 	name: "swift-raae",
-	// swift-secret-bytes 0.5.0 sets the floor. The span fast paths riding on
-	// swift-crypto 5.0 are additionally gated `#available(macOS 27, iOS 27)`,
-	// with the pre-5.0 array path as the fallback below it.
+	// swift-secret-bytes 0.5.0 sets the floor. Its span-based secret custody is
+	// additionally gated `#available(macOS 27, iOS 27)`, with an array fallback below it.
 	platforms: [
 		.macOS(.v15),
 		.iOS(.v18),
@@ -19,9 +18,6 @@ let package = Package(
 		.library(name: "SEALDraft02", targets: ["SEALDraft02"]),
 	],
 	dependencies: [
-		// 5.0 introduces the span-based KDF/AEAD surface (SE-0447 family) the
-		// fast paths call; it is OS-gated at the call sites, so the array path
-		// still carries every runtime below macOS 27 / iOS 27.
 		.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0"),
 		// Zeroizing custody for secret inputs and transients (framing tail,
 		// snapshot accumulator).

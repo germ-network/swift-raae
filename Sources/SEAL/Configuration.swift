@@ -264,14 +264,3 @@ public struct SEALConfiguration: Sendable {
 		SymmetricKey(size: .bits256)
 	}
 }
-
-/// Fresh bytes from the system CSPRNG (`SystemRandomNumberGenerator`:
-/// `arc4random_buf` / `getrandom`).
-func randomBytes(_ count: Int) -> [UInt8] {
-	var rng = SystemRandomNumberGenerator()
-	var out = [UInt8](repeating: 0, count: count)
-	for i in out.indices {
-		out[i] = UInt8.random(in: .min ... .max, using: &rng)
-	}
-	return out
-}

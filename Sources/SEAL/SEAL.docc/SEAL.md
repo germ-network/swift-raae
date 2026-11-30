@@ -88,9 +88,8 @@ The engine authenticates what it is given; a few properties only the host can su
   only claimable together with their bound layout.
 - **Under the immutable container, completeness is the final segment.** Interior
   segments authenticate individually; only opening the last one with `is_final = 1`
-  proves the object is whole (seal-concrete-01 §3.2). ``SEALLinearGeometry`` and
-  ``SEALLinearPrefix`` exist so a host can fetch and verify partially without losing
-  that rule.
+  proves the object is whole (seal-concrete-01 §3.2). ``SEALLinearGeometry`` exists
+  so a host can fetch and verify partially without losing that rule.
 - **Record the suite, or let ``SEALEnvelope`` record it.** A stored object carries
   none: `kdf_id` fixes `Nh` and so the header width, so a reader needs the suite
   before it can locate the first segment, and a mismatch reports only a commitment
@@ -134,7 +133,6 @@ The engine authenticates what it is given; a few properties only the host can su
 ### Immutable container (seal-concrete-01 §4.5)
 
 - ``SEALLinearGeometry``
-- ``SEALLinearPrefix``
 
 ### Self-describing envelope
 

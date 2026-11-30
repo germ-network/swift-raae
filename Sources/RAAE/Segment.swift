@@ -148,8 +148,8 @@ public enum Segment {
 		let key = schedule.segmentKey(index: position.index)
 		let aad = aadRandomMode(
 			position: position, associatedData: associatedData, kdf: schedule.kdf)
-		let ct = try sealSegment(
-			aead: schedule.aead, key: key, nonce: nonce, aad: aad, plaintext: plaintext)
+		let ct = try schedule.aead.seal(
+			key: key, nonce: nonce, aad: aad, plaintext: plaintext)
 		return (nonce, ct)
 	}
 
@@ -167,9 +167,8 @@ public enum Segment {
 		let key = schedule.segmentKey(index: position.index)
 		let aad = aadRandomMode(
 			position: position, associatedData: associatedData, kdf: schedule.kdf)
-		return try openSegment(
-			aead: schedule.aead, key: key, nonce: nonce, aad: aad,
-			ciphertext: ciphertext)
+		return try schedule.aead.open(
+			key: key, nonce: nonce, aad: aad, ciphertext: ciphertext)
 	}
 
 	/// Encrypt one segment in derived nonce mode, returning `ct || tag`. No nonce is
@@ -215,8 +214,8 @@ public enum Segment {
 		let key = schedule.segmentKey(index: position.index)
 		let nonce = try derivedNonce(nonceBase: nonceBase, position: position)
 		let aad = aadDerivedMode(associatedData: associatedData, kdf: schedule.kdf)
-		return try sealSegment(
-			aead: schedule.aead, key: key, nonce: nonce, aad: aad, plaintext: plaintext)
+		return try schedule.aead.seal(
+			key: key, nonce: nonce, aad: aad, plaintext: plaintext)
 	}
 
 	/// Decrypt one segment in derived nonce mode; throws on AEAD authentication failure.
@@ -235,17 +234,12 @@ public enum Segment {
 		let key = schedule.segmentKey(index: position.index)
 		let nonce = try derivedNonce(nonceBase: nonceBase, position: position)
 		let aad = aadDerivedMode(associatedData: associatedData, kdf: schedule.kdf)
-		return try openSegment(
-			aead: schedule.aead, key: key, nonce: nonce, aad: aad,
-			ciphertext: ciphertext)
+		return try schedule.aead.open(
+			key: key, nonce: nonce, aad: aad, ciphertext: ciphertext)
 	}
 
 	/// Generate a fresh random `Nn`-octet nonce for random nonce mode.
 	public static func freshNonce(for aead: AEAD) -> [UInt8] {
-		var nonce = [UInt8](repeating: 0, count: aead.nonceLength)
-		for i in nonce.indices {
-			nonce[i] = UInt8.random(in: 0...255)
-		}
-		return nonce
+		randomBytes(count: aead.nonceLength)
 	}
 }
