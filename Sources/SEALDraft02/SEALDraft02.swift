@@ -48,18 +48,8 @@ extension SEALConfiguration {
 	public func startDecryptionAcceptingDraft02(
 		cek: SymmetricKey, headerBlock: Data, globalAssociatedData: Data = Data()
 	) throws -> SEALReader {
-		let legacy = try withWireRevision(.draft02SealSimple)
-		if wireRevision == .draft02SealSimple {
-			return try startDecryption(
-				cek: cek, headerBlock: headerBlock,
-				globalAssociatedData: globalAssociatedData)
-		}
-		do {
-			return try startDecryption(
-				cek: cek, headerBlock: headerBlock,
-				globalAssociatedData: globalAssociatedData)
-		} catch PayloadSchedule.CommitmentError.commitmentMismatch {
-			return try legacy.startDecryption(
+		try acceptingDraft02 {
+			try $0.startDecryption(
 				cek: cek, headerBlock: headerBlock,
 				globalAssociatedData: globalAssociatedData)
 		}
@@ -70,17 +60,24 @@ extension SEALConfiguration {
 	public func openAcceptingDraft02(
 		_ storedObject: Data, cek: SymmetricKey, globalAssociatedData: Data = Data()
 	) throws -> Data {
-		let legacy = try withWireRevision(.draft02SealSimple)
-		if wireRevision == .draft02SealSimple {
-			return try open(
+		try acceptingDraft02 {
+			try $0.open(
 				storedObject, cek: cek, globalAssociatedData: globalAssociatedData)
 		}
+	}
+
+	/// Runs `attempt` under this configuration and, on a current commitment mismatch,
+	/// under its draft-02 counterpart. The rule is stated on
+	/// ``startDecryptionAcceptingDraft02(cek:headerBlock:globalAssociatedData:)``. The
+	/// draft-02 configuration is built first, so a receiver that is not `SEAL-simple`
+	/// throws before any work, and a draft-02 receiver makes a single attempt.
+	private func acceptingDraft02<T>(_ attempt: (SEALConfiguration) throws -> T) throws -> T {
+		let draft02 = try withWireRevision(.draft02SealSimple)
+		if wireRevision == .draft02SealSimple { return try attempt(self) }
 		do {
-			return try open(
-				storedObject, cek: cek, globalAssociatedData: globalAssociatedData)
+			return try attempt(self)
 		} catch PayloadSchedule.CommitmentError.commitmentMismatch {
-			return try legacy.open(
-				storedObject, cek: cek, globalAssociatedData: globalAssociatedData)
+			return try attempt(draft02)
 		}
 	}
 }
