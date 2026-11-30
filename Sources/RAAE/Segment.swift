@@ -240,10 +240,6 @@ public enum Segment {
 
 	/// Generate a fresh random `Nn`-octet nonce for random nonce mode.
 	public static func freshNonce(for aead: AEAD) -> [UInt8] {
-		var nonce = [UInt8](repeating: 0, count: aead.nonceLength)
-		for i in nonce.indices {
-			nonce[i] = UInt8.random(in: 0...255)
-		}
-		return nonce
+		randomBytes(count: aead.nonceLength)
 	}
 }

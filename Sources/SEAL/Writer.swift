@@ -73,7 +73,7 @@ public final class SEALWriter {
 		configuration: SEALConfiguration, cek: SymmetricKey, globalAssociatedData: [UInt8],
 		advantageLog2: Int, salt: [UInt8]? = nil
 	) throws {
-		let info = configuration.payloadInfo(salt: salt ?? randomBytes(32))
+		let info = configuration.payloadInfo(salt: salt ?? randomBytes(count: 32))
 		let schedule = try PayloadSchedule(
 			protocolID: configuration.profile.protocolID, cek: cek,
 			payloadInfo: info, globalAssociatedData: globalAssociatedData)
