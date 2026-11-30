@@ -111,31 +111,159 @@ struct SEALLegacyFormatTests {
 /// falling back only on a commitment mismatch.
 @Suite("SEALLegacy accepting openers")
 struct SEALLegacyAcceptingOpenerTests {
+	func receiver(_ golden: Golden) throws -> SEALConfiguration {
+		try SEALConfiguration(scheme: .simple, aeadID: golden.aeadID, kdfID: golden.kdfID)
+	}
+
 	/// `openAcceptingDraft02` and `startDecryptionAcceptingDraft02` open the shipped
 	/// ChaCha20-Poly1305 golden and a current object of the same suite.
-	@Test(.disabled("pending: accepting openers read both revisions"))
-	func acceptingOpenersReadBothRevisions() throws {
-		Issue.record("not yet written")
+	@Test func acceptingOpenersReadBothRevisions() throws {
+		let golden = try Golden("Draft02GoldenChaCha20Poly1305")
+		let current = try receiver(golden)
+		let header = golden.object.prefix(current.headerByteCount)
+
+		#expect(
+			try current.openAcceptingDraft02(
+				golden.object, cek: golden.cek,
+				globalAssociatedData: golden.associatedData)
+				== golden.plaintext)
+		let legacyReader = try current.startDecryptionAcceptingDraft02(
+			cek: golden.cek, headerBlock: header,
+			globalAssociatedData: golden.associatedData)
+		#expect(legacyReader.configuration.wireRevision == .draft02SealSimple)
+
+		let message = Data("written by a current client".utf8)
+		let object = try current.seal(
+			message, cek: golden.cek, globalAssociatedData: golden.associatedData)
+		#expect(
+			try current.openAcceptingDraft02(
+				object, cek: golden.cek, globalAssociatedData: golden.associatedData
+			)
+				== message)
+		let currentReader = try current.startDecryptionAcceptingDraft02(
+			cek: golden.cek, headerBlock: object.prefix(current.headerByteCount),
+			globalAssociatedData: golden.associatedData)
+		#expect(currentReader.configuration.wireRevision == .current)
 	}
 
 	/// A wrong key, a wrong `G` or a tampered header throws `commitmentMismatch`; a
 	/// truncated object throws the current revision's error without a retry.
-	@Test(.disabled("pending: accepting openers read both revisions"))
-	func failuresKeepTheirErrors() throws {
-		Issue.record("not yet written")
+	@Test func failuresKeepTheirErrors() throws {
+		let golden = try Golden("Draft02GoldenChaCha20Poly1305")
+		let current = try receiver(golden)
+		let wrongKey = SEALConfiguration.generateCEK()
+		for object in [
+			golden.object,
+			try current.seal(
+				Data("x".utf8), cek: golden.cek,
+				globalAssociatedData: golden.associatedData),
+		] {
+			#expect(throws: PayloadSchedule.CommitmentError.commitmentMismatch) {
+				_ = try current.openAcceptingDraft02(
+					object, cek: wrongKey,
+					globalAssociatedData: golden.associatedData)
+			}
+			#expect(throws: PayloadSchedule.CommitmentError.commitmentMismatch) {
+				_ = try current.openAcceptingDraft02(
+					object, cek: golden.cek,
+					globalAssociatedData: Data("other".utf8))
+			}
+			var tampered = object
+			tampered[tampered.startIndex + 40] ^= 0x01
+			#expect(throws: PayloadSchedule.CommitmentError.commitmentMismatch) {
+				_ = try current.openAcceptingDraft02(
+					tampered, cek: golden.cek,
+					globalAssociatedData: golden.associatedData)
+			}
+		}
+
+		let truncated = golden.object.prefix(current.headerByteCount - 1)
+		#expect(
+			throws: SEALError.truncatedHeaderBlock(
+				byteCount: truncated.count, required: current.headerByteCount)
+		) {
+			_ = try current.openAcceptingDraft02(
+				truncated, cek: golden.cek,
+				globalAssociatedData: golden.associatedData)
+		}
+		#expect(throws: SEALError.emptyImmutableObject) {
+			_ = try current.openAcceptingDraft02(
+				golden.object.prefix(current.headerByteCount), cek: golden.cek,
+				globalAssociatedData: golden.associatedData)
+		}
 	}
 
-	/// A draft-02 object with a tampered segment throws `AEADError.authenticationFailure`,
-	/// not a commitment mismatch.
-	@Test(.disabled("pending: accepting openers read both revisions"))
-	func tamperedDraft02SegmentFailsAuthentication() throws {
-		Issue.record("not yet written")
+	/// A tampered segment of a draft-02 or a current object throws
+	/// `AEADError.authenticationFailure`, not a commitment mismatch.
+	@Test func tamperedDraft02SegmentFailsAuthentication() throws {
+		let golden = try Golden("Draft02GoldenChaCha20Poly1305")
+		let current = try receiver(golden)
+		// The commitment matched in each case, so there is no second attempt to turn
+		// the failure into a commitment mismatch.
+		let sealed = try current.seal(
+			Data("tamper".utf8), cek: golden.cek,
+			globalAssociatedData: golden.associatedData)
+		for object in [golden.object, sealed] {
+			var tampered = object
+			tampered[tampered.startIndex + current.headerByteCount + 5] ^= 0x01
+			#expect(throws: AEADError.authenticationFailure) {
+				_ = try current.openAcceptingDraft02(
+					tampered, cek: golden.cek,
+					globalAssociatedData: golden.associatedData)
+			}
+		}
 	}
 
 	/// A `SEAL-RW-v1` or non-`SEAL-simple` receiver throws `invalidProfileTuple`
 	/// before any work; a draft-02 receiver opens draft-02 objects only.
-	@Test(.disabled("pending: accepting openers read both revisions"))
-	func receiverMustBeSealSimple() throws {
-		Issue.record("not yet written")
+	@Test func receiverMustBeSealSimple() throws {
+		let golden = try Golden("Draft02GoldenChaCha20Poly1305")
+		let receivers: [(SEALConfiguration, PayloadSchedule.ScheduleError)] = [
+			(
+				try SEALConfiguration(scheme: .editable, aeadID: 0x001D, kdfID: 1),
+				.invalidProfileTuple(
+					nonceMode: .random, snapID: SnapID.maskedMultisetHash)
+			),
+			(
+				try SEALConfiguration(
+					profile: .readOnly, aeadID: 0x001D, kdfID: 1,
+					segmentMax: 16384,
+					epochLength: 32),
+				.invalidProfileTuple(nonceMode: .derived, snapID: SnapID.none)
+			),
+			(
+				try SEALConfiguration(
+					profile: .readOnly, aeadID: 0x001D, kdfID: 1,
+					segmentMax: 65536,
+					epochLength: 31),
+				.invalidProfileTuple(nonceMode: .derived, snapID: SnapID.none)
+			),
+		]
+		for (receiver, expected) in receivers {
+			// Empty input would fail with a truncation error if any work ran first.
+			#expect(throws: expected) {
+				_ = try receiver.openAcceptingDraft02(Data(), cek: golden.cek)
+			}
+			#expect(throws: expected) {
+				_ = try receiver.startDecryptionAcceptingDraft02(
+					cek: golden.cek, headerBlock: Data())
+			}
+		}
+
+		let legacy = try SEALConfiguration.draft02Simple(
+			aeadID: golden.aeadID, kdfID: golden.kdfID)
+		#expect(
+			try legacy.openAcceptingDraft02(
+				golden.object, cek: golden.cek,
+				globalAssociatedData: golden.associatedData)
+				== golden.plaintext)
+		let current = try receiver(golden).seal(
+			Data("current".utf8), cek: golden.cek,
+			globalAssociatedData: golden.associatedData)
+		#expect(throws: PayloadSchedule.CommitmentError.commitmentMismatch) {
+			_ = try legacy.openAcceptingDraft02(
+				current, cek: golden.cek,
+				globalAssociatedData: golden.associatedData)
+		}
 	}
 }

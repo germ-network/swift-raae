@@ -39,7 +39,8 @@ extension SEALConfiguration {
 	///   wrong `G` or tampered header fails as it does without the fallback;
 	/// - any other draft-02 failure is thrown as is.
 	///
-	/// No AEAD runs under either derivation before its commitment matches.
+	/// No AEAD runs under either derivation before its commitment matches. A current
+	/// mismatch costs one further schedule derivation, whichever revision the object is.
 	///
 	/// - Throws: `ScheduleError.invalidProfileTuple` before any work unless this is
 	///   the `SEAL-simple` row (see ``draft02Simple(aeadID:kdfID:)``). On a draft-02
@@ -47,7 +48,21 @@ extension SEALConfiguration {
 	public func startDecryptionAcceptingDraft02(
 		cek: SymmetricKey, headerBlock: Data, globalAssociatedData: Data = Data()
 	) throws -> SEALReader {
-		preconditionFailure("unimplemented")
+		let legacy = try withWireRevision(.draft02SealSimple)
+		if wireRevision == .draft02SealSimple {
+			return try startDecryption(
+				cek: cek, headerBlock: headerBlock,
+				globalAssociatedData: globalAssociatedData)
+		}
+		do {
+			return try startDecryption(
+				cek: cek, headerBlock: headerBlock,
+				globalAssociatedData: globalAssociatedData)
+		} catch PayloadSchedule.CommitmentError.commitmentMismatch {
+			return try legacy.startDecryption(
+				cek: cek, headerBlock: headerBlock,
+				globalAssociatedData: globalAssociatedData)
+		}
 	}
 
 	/// ``open(_:cek:globalAssociatedData:)`` with the same fallback and receiver
@@ -55,7 +70,18 @@ extension SEALConfiguration {
 	public func openAcceptingDraft02(
 		_ storedObject: Data, cek: SymmetricKey, globalAssociatedData: Data = Data()
 	) throws -> Data {
-		preconditionFailure("unimplemented")
+		let legacy = try withWireRevision(.draft02SealSimple)
+		if wireRevision == .draft02SealSimple {
+			return try open(
+				storedObject, cek: cek, globalAssociatedData: globalAssociatedData)
+		}
+		do {
+			return try open(
+				storedObject, cek: cek, globalAssociatedData: globalAssociatedData)
+		} catch PayloadSchedule.CommitmentError.commitmentMismatch {
+			return try legacy.open(
+				storedObject, cek: cek, globalAssociatedData: globalAssociatedData)
+		}
 	}
 }
 
