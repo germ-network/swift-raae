@@ -2,6 +2,12 @@ import Crypto
 import Foundation
 import SecretBytes
 
+/// Test seam: force the array path at every span decision point, so the two
+/// paths can be diffed byte-for-byte in one process on a platform that has both
+/// (see `PathEquivalenceTests`). Package-scoped and never set by production code; the
+/// paths are byte-identical by construction, so a concurrent reader is unaffected.
+package nonisolated(unsafe) var forceArrayPath = false
+
 /// A key derivation function as parameterized by the draft (seal-concrete-01 Table 2),
 /// exposing the single entry point `KDF(protocol_id, label, ikm, info, L)` from raae-04
 /// §4.3.
