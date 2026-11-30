@@ -53,7 +53,8 @@ struct SEALRoundTripTests {
 			cek: cek, header: object.header, globalAssociatedData: g)
 
 		// SnapVerify accepts the recorded set (in any order) and every segment opens.
-		try reader.verifySnapshot(object.snapshot!, segments: segments.reversed())
+		try reader.verifySnapshot(
+			object.snapshot!.keyedSnapshot, segments: segments.reversed())
 		for (i, segment) in segments.enumerated() {
 			#expect(try reader.decrypt(segment) == plaintexts[i])
 		}
@@ -62,7 +63,7 @@ struct SEALRoundTripTests {
 		#expect(throws: SEALError.incompleteSegmentSet) {
 			// Dropping the final segment leaves a set whose highest index is not final.
 			try reader.verifySnapshot(
-				object.snapshot!, segments: Array(segments.prefix(2)))
+				object.snapshot!.keyedSnapshot, segments: Array(segments.prefix(2)))
 		}
 		// Division of labor (§4.6/§4.7): the snapshot binds the tag multiset, so a
 		// tag flip fails SnapVerify...
@@ -73,7 +74,8 @@ struct SEALRoundTripTests {
 			position: segments[0].position, nonce: segments[0].nonce,
 			ciphertext: tagCT)
 		#expect(throws: SEALError.snapshotMismatch) {
-			try reader.verifySnapshot(object.snapshot!, segments: tagTampered)
+			try reader.verifySnapshot(
+				object.snapshot!.keyedSnapshot, segments: tagTampered)
 		}
 		// ...while a ciphertext-body flip leaves the tags intact — SnapVerify passes
 		// by design, and per-segment authenticity (the AEAD) rejects the segment.
@@ -83,7 +85,7 @@ struct SEALRoundTripTests {
 		bodyTampered[0] = SealedSegment(
 			position: segments[0].position, nonce: segments[0].nonce,
 			ciphertext: bodyCT)
-		try reader.verifySnapshot(object.snapshot!, segments: bodyTampered)
+		try reader.verifySnapshot(object.snapshot!.keyedSnapshot, segments: bodyTampered)
 		#expect(throws: AEADError.authenticationFailure) {
 			_ = try reader.decrypt(bodyTampered[0])
 		}
@@ -129,7 +131,7 @@ struct SEALRoundTripTests {
 		let (object, segments) = try author(config, cek: cek)
 		#expect(segments.allSatisfy { $0.nonce == nil })
 		let reader = try config.startDecryption(cek: cek, header: object.header)
-		try reader.verifySnapshot(object.snapshot!, segments: segments)
+		try reader.verifySnapshot(object.snapshot!.keyedSnapshot, segments: segments)
 		for (i, segment) in segments.enumerated() {
 			#expect(try reader.decrypt(segment) == plaintexts[i])
 		}
@@ -144,7 +146,7 @@ struct SEALRoundTripTests {
 		let object = try config.startEncryption(cek: cek).finalize()
 		#expect(object.segmentCount == 0)
 		let reader = try config.startDecryption(cek: cek, header: object.header)
-		try reader.verifySnapshot(object.snapshot!, segments: [])
+		try reader.verifySnapshot(object.snapshot!.keyedSnapshot, segments: [])
 	}
 
 	@Test func truncationToEmptyIsUndetectableUnderReadOnlyOnly() throws {
@@ -167,7 +169,7 @@ struct SEALRoundTripTests {
 		let rwObject = try rwWriter.finalize()
 		let rwReader = try rw.startDecryption(cek: rwCEK, header: rwObject.header)
 		#expect(throws: SEALError.snapshotMismatch) {
-			try rwReader.verifySnapshot(rwObject.snapshot!, segments: [])
+			try rwReader.verifySnapshot(rwObject.snapshot!.keyedSnapshot, segments: [])
 		}
 	}
 

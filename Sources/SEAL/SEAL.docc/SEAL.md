@@ -33,14 +33,15 @@ let object = try writer.finalize()
 
 // Read: the constructor verifies the commitment before anything decrypts.
 let reader = try config.startDecryption(cek: cek, header: object.header)
-try reader.verifySnapshot(object.snapshot!, segments: [segment])
+try reader.verifySnapshot(object.snapshot!.keyedSnapshot, segments: [segment])
 let back = try reader.decrypt(segment)
 
 // Rewrite in place (SEAL-RW-v1 only): resume verifies the full read path first.
 let rewriter = try config.resumeWriting(
-    cek: cek, header: object.header, snapshot: object.snapshot!,
+    cek: cek, header: object.header, snapshot: object.snapshot!.keyedSnapshot,
     segments: [segment], usageState: object.usageState)
 let (replacement, newSnapshot) = try rewriter.rewrite(newPlaintext, replacing: segment)
+// newSnapshot is a SEALSnapshot: store its keyedSnapshot and wrappedAccumulator.
 ```
 
 > Warning: Pre-release, tracking an early individual Internet-Draft. The API is

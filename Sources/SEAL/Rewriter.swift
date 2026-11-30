@@ -11,9 +11,8 @@ extension SEALConfiguration {
 	/// ``startDecryption(cek:header:globalAssociatedData:)``), then `SnapVerify` +
 	/// the finality rule over the presented segments — the rewriter only ever
 	/// operates on a set it has proven to be the one the writer last recorded. The
-	/// raw accumulator is then recovered internally by unmasking the verified
-	/// snapshot (`acc = wrapped_acc XOR mask(n_seg, snapshot_tag)`); it never
-	/// crosses the API in either direction.
+	/// raw accumulator is then recomputed internally from the tags just verified; it
+	/// never crosses the API in either direction.
 	///
 	/// - Parameter segments: the object's complete current segment set (any order).
 	/// - Parameter usageState: the §5.9.5 counters persisted when the object was
@@ -63,7 +62,7 @@ public final class SEALRewriter {
 	private let schedule: PayloadSchedule
 	private let hash: MaskedMultisetHash
 	private let budget: UsageBudget
-	/// Recovered by unmasking the verified snapshot; never exposed.
+	/// Recomputed from the verified tags; never exposed.
 	private var accumulator: SecretBytes
 	private let segmentCount: UInt64
 	/// index → current tag: `rewrite` only replaces a segment it can match here.
@@ -90,13 +89,12 @@ public final class SEALRewriter {
 		let schedule = reader.schedule
 		let hash = MaskedMultisetHash(schedule: schedule)
 		let nSeg = UInt64(segments.count)
-		// Recover the accumulator from the verified snapshot by unmasking:
-		// snapshot = (acc XOR mask(n_seg, tag)) || tag. SnapVerify above proved the
-		// snapshot is exactly 2·Nh octets and matches the presented set.
-		let wrapped = Array(snapshot.prefix(hash.outputSize))
-		let snapshotTag = Array(snapshot.suffix(hash.outputSize))
-		let mask = hash.mask(segmentCount: nSeg, snapshotTag: snapshotTag)
-		self.accumulator = try SecretBytes(bytes: xor(wrapped, mask))
+		// SnapVerify above proved these tags are the set the keyed snapshot covers, so
+		// the accumulator over them is the writer's; `wrapped_acc` is never read.
+		let tagged = segments.map {
+			(index: $0.position.index, tag: $0.tag(length: schedule.aead.tagLength))
+		}
+		self.accumulator = try SecretBytes(bytes: hash.accumulator(segments: tagged))
 
 		self.configuration = configuration
 		self.header = header
@@ -112,7 +110,7 @@ public final class SEALRewriter {
 	}
 
 	/// `RewriteSeg(S, p, A_i, M'_i, C_i, snapshot)` (§3.3): replace one segment in
-	/// place and return the replacement plus the re-derived snapshot value. The
+	/// place and return the replacement plus the re-derived snapshot state. The
 	/// position (index **and** finality) is preserved from `old`, which must carry
 	/// the segment's current tag (a stale copy from before an earlier rewrite is
 	/// rejected). In derived mode the fixed nonce is deliberately reused — the
@@ -121,7 +119,7 @@ public final class SEALRewriter {
 	public func rewrite(
 		_ plaintext: [UInt8], replacing old: SealedSegment,
 		associatedData: [UInt8] = []
-	) throws -> (segment: SealedSegment, snapshot: [UInt8]) {
+	) throws -> (segment: SealedSegment, snapshot: SEALSnapshot) {
 		let position = old.position
 		let oldTag = old.tag(length: schedule.aead.tagLength)
 		guard currentTags[position.index] == oldTag else {
@@ -167,9 +165,14 @@ public final class SEALRewriter {
 		currentTags[position.index] = newTag
 		state.epochCounts[epoch] = nextEpochCount
 		state.segmentWrites[position.index] = nextSegmentCount
-		let snapshot = hash.snapshotValue(
+		let published = hash.publishedState(
 			segmentCount: segmentCount,
 			accumulator: accumulator.withUnsafeBytes { Array($0) })
-		return (replacement, snapshot)
+		return (
+			replacement,
+			SEALSnapshot(
+				keyedSnapshot: published.keyedSnapshot,
+				wrappedAccumulator: published.wrappedAccumulator)
+		)
 	}
 }

@@ -15,19 +15,22 @@ public enum ConstantTime {
 	}
 }
 
-/// Masked multiset hash snapshot authenticator (`snap_id = 0x0001`, draft §4.7.4).
+/// Masked multiset hash snapshot authenticator (`snap_id = 0x0001`), draft-sullivan-seal-concrete-01
+/// §5.1.
 ///
-/// Publishes `snapshot = (acc XOR mask) || snapshot_tag`, where `acc` is the XOR of the
-/// per-segment contributions, the tag is a MAC over `(n_seg, acc)`, and the mask is a
-/// deterministic one-time pad derived from the tag. The accumulator is order-independent
-/// and updates in O(1) on rewrite.
+/// The keyed snapshot is `Nh` octets: a MAC under `snap_key` over `(n_seg, acc)`, where
+/// `acc` is the XOR of the per-segment contributions. A writer additionally publishes
+/// `wrapped_acc`, the accumulator behind a mask derived from the snapshot. The
+/// accumulator is order-independent and updates in O(1) on rewrite. The unmasked
+/// accumulator and the contributions never leave the package: §5.1 says a writer "MUST
+/// NOT surface any unmasked accumulator it holds ... or any contribution value".
 public struct MaskedMultisetHash {
 	public let protocolID: [UInt8]
 	public let kdf: KeyDerivation
 	/// Snapshot key (`snap_key`). Internal + zeroizing; raae-04 §5.7: "not exposed through the interface".
 	let snapKey: SymmetricKey
 
-	/// `Nh` — the accumulator/tag/mask width.
+	/// `Nh` — the accumulator/snapshot/mask width.
 	public var outputSize: Int { kdf.outputSize }
 
 	public init(schedule: PayloadSchedule) {
@@ -43,19 +46,16 @@ public struct MaskedMultisetHash {
 	}
 
 	/// `contrib(i) = KDF(protocol_id, "acc_contrib", [snap_key], [uint64(i), tag(i)], Nh)`.
-	public func contribution(index: UInt64, tag: [UInt8]) -> [UInt8] {
+	package func contribution(index: UInt64, tag: [UInt8]) -> [UInt8] {
 		kdf.derive(
 			protocolID: protocolID, label: Label.accContrib,
 			ikm: snapKey, info: [Bytes.uint64(index), tag],
 			outputLength: outputSize)
 	}
 
-	/// `acc = XOR of contrib(i)` over the supplied segments (order-independent).
-	///
-	/// The raw accumulator is internal state, kept only so rewrites are O(1) — never
-	/// publish it. The published form is
-	/// ``snapshotValue(segmentCount:accumulator:)``, which masks it.
-	public func accumulator(segments: [(index: UInt64, tag: [UInt8])]) -> [UInt8] {
+	/// `acc = XOR of contrib(i)` over the supplied segments (order-independent); the
+	/// all-zero string for the empty set.
+	package func accumulator(segments: [(index: UInt64, tag: [UInt8])]) -> [UInt8] {
 		var acc = [UInt8](repeating: 0, count: outputSize)
 		for segment in segments {
 			acc = xor(acc, contribution(index: segment.index, tag: segment.tag))
@@ -63,34 +63,23 @@ public struct MaskedMultisetHash {
 		return acc
 	}
 
-	/// `snapshot_tag = KDF(protocol_id, "snapshot_tag", [snap_key], [uint64(n_seg), acc], Nh)`.
-	public func snapshotTag(segmentCount: UInt64, accumulator: [UInt8]) -> [UInt8] {
-		kdf.derive(
-			protocolID: protocolID, label: Label.snapshotTag,
-			ikm: snapKey, info: [Bytes.uint64(segmentCount), accumulator],
-			outputLength: outputSize)
-	}
-
-	/// `mask = KDF(protocol_id, "snapshot_mask", [snap_key], [uint64(n_seg), snapshot_tag], Nh)`.
-	public func mask(segmentCount: UInt64, snapshotTag: [UInt8]) -> [UInt8] {
-		kdf.derive(
-			protocolID: protocolID, label: Label.snapshotMask,
-			ikm: snapKey, info: [Bytes.uint64(segmentCount), snapshotTag],
-			outputLength: outputSize)
-	}
-
-	/// The published `snapshot = (acc XOR mask) || snapshot_tag`.
-	public func snapshotValue(segmentCount: UInt64, accumulator: [UInt8]) -> [UInt8] {
-		let tag = snapshotTag(segmentCount: segmentCount, accumulator: accumulator)
-		let pad = mask(segmentCount: segmentCount, snapshotTag: tag)
-		return xor(accumulator, pad) + tag
-	}
-
 	/// The keyed snapshot: `KDF(protocol_id, "snap_acc", [snap_key],
 	/// [uint64(n_seg), acc], Nh)`. Takes the raw accumulator, which the spec forbids
 	/// surfacing, so it stays inside the package.
 	package func keyedSnapshot(segmentCount: UInt64, accumulator: [UInt8]) -> [UInt8] {
-		preconditionFailure("unimplemented")
+		kdf.derive(
+			protocolID: protocolID, label: Label.snapAcc,
+			ikm: snapKey, info: [Bytes.uint64(segmentCount), accumulator],
+			outputLength: outputSize)
+	}
+
+	/// `acc_mask(n_seg, snapshot) = KDF(protocol_id, "acc_mask", [snap_key],
+	/// [uint64(n_seg), snapshot], Nh)`.
+	private func accMask(segmentCount: UInt64, keyedSnapshot: [UInt8]) -> [UInt8] {
+		kdf.derive(
+			protocolID: protocolID, label: Label.accMask,
+			ikm: snapKey, info: [Bytes.uint64(segmentCount), keyedSnapshot],
+			outputLength: outputSize)
 	}
 
 	/// The state a writer publishes for the current set: the keyed snapshot, and
@@ -99,13 +88,14 @@ public struct MaskedMultisetHash {
 	package func publishedState(segmentCount: UInt64, accumulator: [UInt8])
 		-> (keyedSnapshot: [UInt8], wrappedAccumulator: [UInt8])
 	{
-		preconditionFailure("unimplemented")
+		let snapshot = keyedSnapshot(segmentCount: segmentCount, accumulator: accumulator)
+		let mask = accMask(segmentCount: segmentCount, keyedSnapshot: snapshot)
+		return (snapshot, xor(accumulator, mask))
 	}
 
-	/// O(1) rewrite update: remove the old contribution and add the new one (§4.7.4).
-	/// The segment count is unchanged. Operates on (and returns) the raw accumulator —
-	/// see the publication note on ``accumulator(segments:)``.
-	public func rewrittenAccumulator(
+	/// O(1) rewrite update: remove the old contribution and add the new one. The
+	/// segment count is unchanged. Operates on (and returns) the raw accumulator.
+	package func rewrittenAccumulator(
 		accumulator: [UInt8], index: UInt64, oldTag: [UInt8], newTag: [UInt8]
 	) -> [UInt8] {
 		xor(accumulator, rewriteDelta(index: index, oldTag: oldTag, newTag: newTag))
@@ -120,8 +110,9 @@ public struct MaskedMultisetHash {
 			contribution(index: index, tag: newTag))
 	}
 
-	/// `SnapVerify`: recompute the snapshot over the present segments and compare it,
-	/// constant-time, to the published value. `n_seg` is the number of segments supplied.
+	/// `SnapVerify`: recompute the keyed snapshot over the present segments and compare
+	/// it, constant-time, to the published `Nh`-octet value. `n_seg` is the number of
+	/// segments supplied; `wrapped_acc` plays no part.
 	///
 	/// - Note: verification proves the presented set matches the snapshot, not that the
 	///   snapshot is current — a complete old `(segments, snapshot)` pair replays.
@@ -131,7 +122,7 @@ public struct MaskedMultisetHash {
 		-> Bool
 	{
 		let acc = accumulator(segments: segments)
-		let recomputed = snapshotValue(
+		let recomputed = keyedSnapshot(
 			segmentCount: UInt64(segments.count), accumulator: acc)
 		return ConstantTime.equals(recomputed, expected)
 	}

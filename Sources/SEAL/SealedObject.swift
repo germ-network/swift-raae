@@ -89,9 +89,9 @@ public struct SEALSnapshot: Equatable, Sendable {
 /// segments themselves.
 public struct SealedObject: Equatable, Sendable {
 	public let header: SealedObjectHeader
-	/// The published snapshot value (`wrapped_acc || snapshot_tag`, §4.7.4) under
-	/// `SEAL-RW-v1`; `nil` under `SEAL-RO-v1` (no snapshot authenticator runs).
-	public let snapshot: [UInt8]?
+	/// The published snapshot state under `SEAL-RW-v1`; `nil` under `SEAL-RO-v1` (no
+	/// snapshot authenticator runs).
+	public let snapshot: SEALSnapshot?
 	/// `n_seg` — the number of segments written.
 	public let segmentCount: UInt64
 	/// The §5.9.5 counters at finalize — persist alongside a rewritable object (see

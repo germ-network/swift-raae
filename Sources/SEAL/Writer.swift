@@ -165,11 +165,14 @@ public final class SEALWriter {
 			}
 		}
 		finalized = true
-		let snapshot: [UInt8]?
+		let snapshot: SEALSnapshot?
 		if let hash = snapshotHash, let current = accumulator {
-			snapshot = hash.snapshotValue(
+			let state = hash.publishedState(
 				segmentCount: UInt64(written.count),
 				accumulator: current.withUnsafeBytes { Array($0) })
+			snapshot = SEALSnapshot(
+				keyedSnapshot: state.keyedSnapshot,
+				wrappedAccumulator: state.wrappedAccumulator)
 		} else {
 			snapshot = nil
 		}

@@ -65,6 +65,6 @@ enum Label {
 	static let nonceBase = Bytes.ascii("nonce_base")
 	static let epochKey = Bytes.ascii("epoch_key")
 	static let accContrib = Bytes.ascii("acc_contrib")
-	static let snapshotTag = Bytes.ascii("snapshot_tag")
-	static let snapshotMask = Bytes.ascii("snapshot_mask")
+	static let snapAcc = Bytes.ascii("snap_acc")
+	static let accMask = Bytes.ascii("acc_mask")
 }

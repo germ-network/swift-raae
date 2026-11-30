@@ -61,9 +61,10 @@ the host storing the object:
 - **Snapshot freshness.** A complete old `(segments, snapshot)` pair verifies — the
   snapshot proves set integrity, not recency. Rollback protection requires the host
   to bind the snapshot to a version, or store it authenticated out of band.
-- **Publish only ``MaskedMultisetHash/snapshotValue(segmentCount:accumulator:)``.**
-  The raw accumulator (kept for O(1) rewrites) is unmasked internal state; store it
-  privately.
+- **Store only the published snapshot state.** The `Nh`-octet keyed snapshot and
+  `wrapped_acc` come from the SEAL engine, which keeps the unmasked accumulator and the
+  per-segment contributions internal: seal-concrete-01 §5.1 forbids surfacing them.
+  ``MaskedMultisetHash`` verifies a snapshot; it does not produce one.
 - **Track usage budgets when driving the core directly.** ``UsageBudget`` states the
   §5.9 bounds; the SEAL writer meters them with hard caps for a single live writer,
   and cross-process accounting (§5.9.5) plus concurrent-writer coordination remain

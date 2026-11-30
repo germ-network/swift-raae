@@ -4,8 +4,8 @@ import Testing
 
 @testable import SEAL
 
-/// The Stage-C rewriter: `RewriteSeg` over a verified `SEAL-RW-v1` object (§4.9.2),
-/// with the accumulator recovered internally by unmasking the snapshot and the §5.9
+/// The rewriter: `RewriteSeg` over a verified `SEAL-RW-v1` object (§4.9.2),
+/// with the accumulator recomputed internally from the verified tags and the §5.9
 /// budgets continued from the persisted ``SEALUsageState``.
 @Suite("SEAL rewriter")
 struct SEALRewriteTests {
@@ -30,7 +30,7 @@ struct SEALRewriteTests {
 		let segment = try writer.encrypt(
 			[1], at: SegmentPosition(index: 0, isFinal: true))
 		let object = try writer.finalize()
-		var wrongSnapshot = object.snapshot!
+		var wrongSnapshot = object.snapshot!.keyedSnapshot
 		wrongSnapshot[0] ^= 1
 		#expect(throws: SEALError.snapshotMismatch) {
 			_ = try rw.resumeWriting(
@@ -50,7 +50,7 @@ struct SEALRewriteTests {
 		let object = try writer.finalize()
 		#expect(object.usageState.epochCounts[0] == 1)
 		let rewriter = try rw.resumeWriting(
-			cek: cek, header: object.header, snapshot: object.snapshot!,
+			cek: cek, header: object.header, snapshot: object.snapshot!.keyedSnapshot,
 			segments: [segment], usageState: object.usageState)
 		let (replacement, _) = try rewriter.rewrite([2], replacing: segment)
 		#expect(rewriter.usageState.epochCounts[0] == 2)
@@ -75,7 +75,7 @@ struct SEALRewriteTests {
 		let object = try writer.finalize()
 		let rewriter = try SEALConfiguration.resumeWritingForTesting(
 			configuration: siv, cek: cek, header: object.header,
-			snapshot: object.snapshot!, segments: [segment],
+			snapshot: object.snapshot!.keyedSnapshot, segments: [segment],
 			usageState: object.usageState, advantageLog2: 106)
 		let (replacement, _) = try rewriter.rewrite([2], replacing: segment)
 		#expect(throws: SEALError.segmentBudgetExceeded(index: 0, limitLog2: 1)) {
@@ -98,7 +98,7 @@ struct SEALRewriteTests {
 		let gcmObject = try gcmWriter.finalize()
 		let gcmRewriter = try SEALConfiguration.resumeWritingForTesting(
 			configuration: gcm, cek: gcmCEK, header: gcmObject.header,
-			snapshot: gcmObject.snapshot!, segments: segments,
+			snapshot: gcmObject.snapshot!.keyedSnapshot, segments: segments,
 			usageState: gcmObject.usageState, advantageLog2: 91)
 		#expect(throws: SEALError.epochBudgetExceeded(epochIndex: 0, limitLog2: 3)) {
 			_ = try gcmRewriter.rewrite([2], replacing: segments[0])

@@ -69,10 +69,8 @@ enum Vectors {
 		}
 	}
 
-	/// The vector's published snapshot value: `wrapped_acc || snapshot_tag`.
+	/// The vector's keyed snapshot (`snap_acc`).
 	static func snapshot(from v: [String: Any]) -> [UInt8] {
-		let snap = v["snapshot"] as! [String: Any]
-		return Hex.decode(snap["wrapped_acc_hex"] as! String)
-			+ Hex.decode(snap["snapshot_tag_hex"] as! String)
+		Hex.decode((v["snapshot"] as! [String: Any])["snap_acc_hex"] as! String)
 	}
 }
