@@ -214,10 +214,3 @@ func exceedsBudget(_ count: UInt64, limitLog2: Int) -> Bool {
 	if limitLog2 < 0 { return true }
 	return count > (UInt64(1) << UInt64(limitLog2))
 }
-
-func xor(_ lhs: [UInt8], _ rhs: [UInt8]) -> [UInt8] {
-	precondition(lhs.count == rhs.count)
-	var out = lhs
-	for i in out.indices { out[i] ^= rhs[i] }
-	return out
-}

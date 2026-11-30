@@ -66,8 +66,7 @@ struct MaskedMultisetHashTests {
 		#expect(Hex.encode(delta) == rewrite["acc_delta_hex"] as? String)
 
 		let acc = hash.accumulator(segments: segments)
-		let newAcc = hash.rewrittenAccumulator(
-			accumulator: acc, index: 0, oldTag: segments[0].tag, newTag: newTag)
+		let newAcc = zip(acc, delta).map { $0 ^ $1 }
 		#expect(Hex.encode(newAcc) == rewrite["new_accumulator_hex"] as? String)
 		let state = hash.publishedState(
 			segmentCount: UInt64(segments.count), accumulator: newAcc)

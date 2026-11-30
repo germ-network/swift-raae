@@ -40,12 +40,6 @@ public struct MaskedMultisetHash {
 		self.snapKey = schedule.snapKey
 	}
 
-	init(protocolID: [UInt8], kdf: KeyDerivation, snapKey: SymmetricKey) {
-		self.protocolID = protocolID
-		self.kdf = kdf
-		self.snapKey = snapKey
-	}
-
 	/// `contrib(i) = KDF(protocol_id, "acc_contrib", [snap_key], [uint64(i), tag(i)], Nh)`.
 	package func contribution(index: UInt64, tag: [UInt8]) -> [UInt8] {
 		kdf.derive(
@@ -92,14 +86,6 @@ public struct MaskedMultisetHash {
 		let snapshot = keyedSnapshot(segmentCount: segmentCount, accumulator: accumulator)
 		let mask = accMask(segmentCount: segmentCount, keyedSnapshot: snapshot)
 		return (snapshot, xor(accumulator, mask))
-	}
-
-	/// O(1) rewrite update: remove the old contribution and add the new one. The
-	/// segment count is unchanged. Operates on (and returns) the raw accumulator.
-	package func rewrittenAccumulator(
-		accumulator: [UInt8], index: UInt64, oldTag: [UInt8], newTag: [UInt8]
-	) -> [UInt8] {
-		xor(accumulator, rewriteDelta(index: index, oldTag: oldTag, newTag: newTag))
 	}
 
 	/// The XOR a rewrite applies to the accumulator: `contrib(i, old) XOR contrib(i, new)`.
