@@ -147,21 +147,13 @@ struct HKDFKeyDerivation<H: HashFunction>: KeyDerivation {
 		guard ikmByteCount <= Framing.maxLiteralLength else {
 			return heapExtractInput(prefix: prefix, ikm: ikm)
 		}
-		#if canImport(CryptoKit, _version: 383) && compiler(>=6.4)
+		#if (canImport(CryptoKit, _version: 383) && compiler(>=6.4)) || !canImport(CryptoKit)
 			if #available(macOS 27, iOS 27, *), !forceArrayPath {
 				return Self.zeroizingExtractInput(
 					prefix: prefix, ikmByteCount: ikmByteCount, ikm: ikm)
 			}
-			return heapExtractInput(prefix: prefix, ikm: ikm)
-		#elseif canImport(CryptoKit)
-			return heapExtractInput(prefix: prefix, ikm: ikm)
-		#else
-			if !forceArrayPath {
-				return Self.zeroizingExtractInput(
-					prefix: prefix, ikmByteCount: ikmByteCount, ikm: ikm)
-			}
-			return heapExtractInput(prefix: prefix, ikm: ikm)
 		#endif
+		return heapExtractInput(prefix: prefix, ikm: ikm)
 	}
 
 	/// Fallback: the pre-5.0 framing, materializing `frame(ikm)` in a transient
@@ -174,36 +166,13 @@ struct HKDFKeyDerivation<H: HashFunction>: KeyDerivation {
 	}
 }
 
-// The zeroizing framing tail — the span surface is available on Darwin against an
-// SDK that has it (OS-27-gated) and unconditionally on non-CryptoKit platforms.
-// Mirrors the three-branch shape of swift-secret-bytes' `SecretBytesSpan.swift`.
-#if canImport(CryptoKit, _version: 383) && compiler(>=6.4)
+// The zeroizing framing tail. The condition must equal the one under which
+// swift-secret-bytes declares `SecretBytes(byteCount:_:)`; it keeps the secret in
+// zeroizing storage where the platform allows.
+#if (canImport(CryptoKit, _version: 383) && compiler(>=6.4)) || !canImport(CryptoKit)
 	@available(
 		iOS 27.0, macOS 27.0, watchOS 27.0, tvOS 27.0, macCatalyst 27.0, visionOS 27.0, *
 	)
-	extension HKDFKeyDerivation {
-		/// Writes `prefix || uint16(ikmByteCount) || ikm` directly into fresh zeroizing
-		/// storage — no staging buffer holds the secret.
-		static func zeroizingExtractInput(
-			prefix: [UInt8], ikmByteCount: Int, ikm: SymmetricKey
-		) -> SymmetricKey {
-			let total = prefix.count + 2 + ikmByteCount
-			let stored = SecretBytes(byteCount: total) { span in
-				for byte in prefix { span.append(byte) }
-				span.append(UInt8(truncatingIfNeeded: ikmByteCount >> 8))
-				span.append(UInt8(truncatingIfNeeded: ikmByteCount))
-				ikm.withUnsafeBytes { bytes in
-					for byte in bytes { span.append(byte) }
-				}
-			}
-			// A zeroizing→zeroizing copy: `Extract` takes a concrete `SymmetricKey`.
-			return SymmetricKey(data: stored)
-		}
-	}
-#elseif canImport(CryptoKit)
-	// Darwin against an older SDK: CryptoKit lacks the span surface, so
-	// `zeroizingExtractInput` is never declared and the caller takes the heap path.
-#else
 	extension HKDFKeyDerivation {
 		/// Writes `prefix || uint16(ikmByteCount) || ikm` directly into fresh zeroizing
 		/// storage — no staging buffer holds the secret.
