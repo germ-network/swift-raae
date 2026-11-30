@@ -36,8 +36,8 @@ struct SEALEnvelopeTests {
 		let prefix = try simple.envelopePrefix
 		#expect(prefix.count == SEALEnvelope.prefixByteCount)
 		#expect(
-			Hex.encode(Array(prefix)) == "534541310100000200010001000020",
-			"SEA1 | v1 | RO | aead 0x0002 | kdf 0x0001 | segment_max 65536 | epoch 32")
+			Hex.encode(Array(prefix)) == "534541310200000200010001000020",
+			"SEA1 | v2 | RO | aead 0x0002 | kdf 0x0001 | segment_max 65536 | epoch 32")
 
 		let parsed = try SEALEnvelope.parse(prefix)
 		#expect(parsed.version == SEALEnvelope.currentVersion)
@@ -156,8 +156,12 @@ struct SEALEnvelopeTests {
 		#expect(throws: SEALError.invalidEnvelopeMagic) {
 			_ = try SEALEnvelope.parse(retagged(envelope, 0..<4, Array("SEA2".utf8)))
 		}
-		#expect(throws: SEALError.unsupportedEnvelopeVersion(0x02)) {
-			_ = try SEALEnvelope.parse(retagged(envelope, 4..<5, [0x02]))
+		#expect(throws: SEALError.unsupportedEnvelopeVersion(0x03)) {
+			_ = try SEALEnvelope.parse(retagged(envelope, 4..<5, [0x03]))
+		}
+		// The public parse does not read the draft-02 version octet.
+		#expect(throws: SEALError.unsupportedEnvelopeVersion(0x01)) {
+			_ = try SEALEnvelope.parse(retagged(envelope, 4..<5, [0x01]))
 		}
 		// 0x01 is read-write: known, reserved, and not yet serializable.
 		#expect(throws: SEALError.unsupportedEnvelopeProfile(0x01)) {

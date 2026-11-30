@@ -20,20 +20,21 @@ import RAAE
 /// Without it, a stored object is not self-describing: `kdf_id` fixes `Nh`, which fixes
 /// the header width, so a reader must already know the suite to find the first segment
 /// boundary. Every blob is then coupled to a hardcoded ``SEALConfiguration``, and a
-/// parameter mismatch surfaces only as a commitment failure — which per §6.3 says
+/// parameter mismatch surfaces only as a commitment failure — which per raae-04 §6.4 says
 /// *that* something disagrees, never *which* field.
 ///
 /// ## Security properties
 ///
 /// The prefix is **unauthenticated but commitment-bound**. Every field it carries feeds
 /// key derivation — the four suite fields through `payload_info`, the profile through
-/// `protocol_id` — so altering any of them fails the commitment (§4.6) before a single
-/// AEAD operation runs. Substituting `aead_id` 0x0002 for 0x0001 does not downgrade the
+/// `protocol_id`, and the version octet through the key schedule it selects — so
+/// altering any of them fails the commitment (raae-04 §4.6) before a single AEAD
+/// operation runs. Substituting `aead_id` 0x0002 for 0x0001 does not downgrade the
 /// cipher; it produces a rejection. Which check fires varies by field (changing
 /// `kdf_id` moves the header width, so that one is caught while parsing), and the
 /// invariant to rely on is that no alteration yields a successful open.
 ///
-/// Per §6.3 a consuming protocol must still reject unrecognized parameters *before*
+/// Per raae-04 §6.4 a consuming protocol must still reject unrecognized parameters *before*
 /// decryption rather than inferring them from a commitment failure, so parsing
 /// allowlists every field and reports the offending one by name.
 ///
@@ -52,7 +53,7 @@ import RAAE
 ///
 /// ## Scope
 ///
-/// Read-only in v1: the wrapped layout is the immutable one, and the profile octet is
+/// Read-only for now: the wrapped layout is the immutable one, and the profile octet is
 /// reserved so a future read-write layout — which needs stored nonces and a snapshot,
 /// a different geometry — can claim `0x01`.
 public struct SEALEnvelope: Sendable {
@@ -62,7 +63,7 @@ public struct SEALEnvelope: Sendable {
 	/// rejected. Four octets make the discrimination deterministic for a host holding
 	/// both enveloped and bare blobs.
 	public static let magic: [UInt8] = Array("SEA1".utf8)
-	public static let currentVersion: UInt8 = 0x01
+	public static let currentVersion: UInt8 = 0x02
 	/// Width of the prefix in ``currentVersion``; see ``objectOffset`` for the value
 	/// that survives a version change.
 	public static let prefixByteCount = 15
@@ -70,7 +71,7 @@ public struct SEALEnvelope: Sendable {
 	/// ≥ 4096 rule (§4.2.1) — see ``SEALConfiguration/envelopePrefix``.
 	public static let supportedSegmentMaxValues: Set<UInt32> = [16384, 65536]
 
-	/// The only profile octet v1 accepts; `0x01` is reserved for a read-write layout.
+	/// The only profile octet accepted; `0x01` is reserved for a read-write layout.
 	static let profileReadOnly: UInt8 = 0x00
 
 	public let version: UInt8
@@ -119,7 +120,7 @@ extension SEALConfiguration {
 				throw SEALError.unsupportedEnvelopeSegmentMax(segmentMax)
 			}
 			var prefix = Data(SEALEnvelope.magic)
-			prefix.append(SEALEnvelope.currentVersion)
+			prefix.append(SEALEnvelope.version(for: wireRevision))
 			prefix.append(SEALEnvelope.profileReadOnly)
 			prefix.append(contentsOf: bigEndian(aeadID))
 			prefix.append(contentsOf: bigEndian(kdfID))
@@ -166,6 +167,13 @@ extension SEALEnvelope {
 	///   `unsupportedAEAD` / `unsupportedKDF` / `epochLengthOutOfRange` for the
 	///   remaining fields — each naming the field that failed.
 	public static func parse(_ bytes: Data) throws -> SEALEnvelope {
+		try parse(bytes, acceptingDraft02: false)
+	}
+
+	/// ``parse(_:)``, optionally also admitting version `0x01`. The returned
+	/// configuration carries the revision its version octet names, which for `0x01`
+	/// must be the shipped `SEAL-simple` row.
+	package static func parse(_ bytes: Data, acceptingDraft02: Bool) throws -> SEALEnvelope {
 		guard bytes.count >= prefixByteCount else {
 			throw SEALError.truncatedEnvelope(
 				byteCount: bytes.count, required: prefixByteCount)
@@ -175,8 +183,12 @@ extension SEALEnvelope {
 			throw SEALError.invalidEnvelopeMagic
 		}
 		let version = bytes[base + 4]
-		guard version == currentVersion else {
-			throw SEALError.unsupportedEnvelopeVersion(version)
+		let revision: WireRevision
+		switch version {
+		case currentVersion: revision = .current
+		case SEALEnvelope.version(for: .draft02SealSimple) where acceptingDraft02:
+			revision = .draft02SealSimple
+		default: throw SEALError.unsupportedEnvelopeVersion(version)
 		}
 		let profile = bytes[base + 5]
 		guard profile == profileReadOnly else {
@@ -191,7 +203,8 @@ extension SEALEnvelope {
 			aeadID: uint16(bytes, at: base + 6),
 			kdfID: uint16(bytes, at: base + 8),
 			segmentMax: segmentMax,
-			epochLength: bytes[base + 14])
+			epochLength: bytes[base + 14]
+		).withWireRevision(revision)
 		return SEALEnvelope(
 			version: version, configuration: configuration,
 			objectOffset: prefixByteCount)
@@ -282,14 +295,10 @@ extension SEALEnvelope {
 	/// The version octet an envelope written under `revision` carries: `0x02` for
 	/// `.current`, `0x01` (frozen) for `.draft02SealSimple`.
 	static func version(for revision: WireRevision) -> UInt8 {
-		preconditionFailure("unimplemented")
-	}
-
-	/// ``parse(_:)``, optionally also admitting version `0x01`. The returned
-	/// configuration carries the revision its version octet names. ``parse(_:)`` is
-	/// this with `acceptingDraft02: false`.
-	package static func parse(_ bytes: Data, acceptingDraft02: Bool) throws -> SEALEnvelope {
-		preconditionFailure("unimplemented")
+		switch revision {
+		case .current: 0x02
+		case .draft02SealSimple: 0x01
+		}
 	}
 }
 

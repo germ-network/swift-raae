@@ -158,8 +158,9 @@ public struct SEALConfiguration: Sendable {
 	/// The resolved suite backends, validated at init.
 	let aead: AEAD
 	let kdf: KeyDerivation
-	/// Stamped into every ``payloadInfo(salt:)``. Only `SEALLegacy` sets anything
-	/// but `.current`.
+	/// Stamped into every ``payloadInfo(salt:)``, so objects and envelopes this
+	/// configuration reads or writes follow it. Only `SEALLegacy` sets anything but
+	/// `.current`.
 	package private(set) var wireRevision: WireRevision = .current
 
 	/// This configuration under another key-schedule revision.
@@ -169,7 +170,17 @@ public struct SEALConfiguration: Sendable {
 	///   `segment_max` 65536, derived nonce, epoch_length 32, `snap_id 0x0000`);
 	///   any cipher suite is admitted.
 	package func withWireRevision(_ revision: WireRevision) throws -> SEALConfiguration {
-		preconditionFailure("unimplemented")
+		if revision == .draft02SealSimple {
+			guard profile == .readOnly, segmentMax == 65536, nonceMode == .derived,
+				epochLength == 32
+			else {
+				throw PayloadSchedule.ScheduleError.invalidProfileTuple(
+					nonceMode: nonceMode, snapID: snapID)
+			}
+		}
+		var copy = self
+		copy.wireRevision = revision
+		return copy
 	}
 
 	/// Validates the suite and geometry eagerly; throws the core's typed errors
@@ -240,9 +251,11 @@ public struct SEALConfiguration: Sendable {
 	/// Public so a host that persists only `(salt, commitment)` can reconstruct the
 	/// ``SealedObjectHeader``.
 	public func payloadInfo(salt: [UInt8]) -> PayloadInfo {
-		PayloadInfo(
+		var info = PayloadInfo(
 			aeadID: aeadID, segmentMax: segmentMax, kdfID: kdfID, snapID: snapID,
 			nonceMode: nonceMode, epochLength: epochLength, salt: salt)
+		info.wireRevision = wireRevision
+		return info
 	}
 
 	/// Generate a fresh 32-octet CEK (§4.5) from the system CSPRNG.
