@@ -130,12 +130,16 @@ struct Raae04ScheduleTests {
 		// D.23 is derived mode, so `nonce_mode` is 0x01 and cannot be mistaken for the
 		// 0x00 `segment_commitment` that precedes it.
 		let info = Vectors.payloadInfo(from: try Vectors.load("D23"))
-		let expected: [UInt8] =
-			[0x00, 0x02] + [0x00, 0x01, 0x00, 0x00] + [0x00, 0x01] + [0x00, 0x00]
-			+ [0x00]  // segment_commitment
-			+ [0x01]  // nonce_mode derived
-			+ [32]  // epoch_length
-			+ [UInt8](repeating: 0x04, count: 32)
+		var expected: [UInt8] = [
+			0x00, 0x02,  // aead_id
+			0x00, 0x01, 0x00, 0x00,  // segment_max 65536
+			0x00, 0x01,  // kdf_id
+			0x00, 0x00,  // snap_id
+			0x00,  // segment_commitment
+			0x01,  // nonce_mode derived
+			32,  // epoch_length
+		]
+		expected += [UInt8](repeating: 0x04, count: 32)  // salt
 		#expect(info.wireBytes == expected)
 		#expect(info.wireBytes.count == 45)
 		#expect(info.kdfInfoElements.count == 8)
