@@ -6,26 +6,17 @@ import Testing
 /// M2 — verify-before-decrypt as the default safe path (§4.6, §4.9.1.2).
 @Suite("Commitment verification + startDecrypt")
 struct CommitmentVerifyTests {
-	/// F.1 inputs (public-surface): CEK, payload_info, published commitment, segment 0.
+	/// D.1 inputs (public-surface): CEK, payload_info, published commitment, segment 0.
 	func e1() throws -> (
 		cek: SymmetricKey, info: PayloadInfo, commitment: [UInt8], seg: [String: Any]
 	) {
-		let v = try Vectors.load("F1")
-		let pi = v["payload_info"] as! [String: Any]
-		let info = PayloadInfo(
-			aeadID: UInt16(pi["aead_id"] as! Int),
-			segmentMax: UInt32(pi["segment_max"] as! Int),
-			kdfID: UInt16(pi["kdf_id"] as! Int),
-			snapID: UInt16(pi["snap_id"] as! Int),
-			nonceMode: PayloadInfo.NonceMode(
-				rawValue: UInt8(pi["nonce_mode"] as! Int))!,
-			epochLength: UInt8(pi["epoch_length"] as! Int),
-			salt: Hex.decode(pi["salt_hex"] as! String))
+		let v = try Vectors.load("D1")
+		let info = Vectors.payloadInfo(from: v)
 		let commitment = Hex.decode(
 			(v["schedule"] as! [String: Any])["commitment_hex"] as! String)
 		return (
 			SymmetricKey(data: Hex.decode(v["cek_hex"] as! String)), info, commitment,
-			v["segment_0"] as! [String: Any]
+			Vectors.segments(from: v)[0]
 		)
 	}
 
@@ -35,7 +26,7 @@ struct CommitmentVerifyTests {
 			protocolID: ProtocolID.mutable, cek: cek, payloadInfo: info,
 			publishedCommitment: commitment)
 		#expect(schedule.commitment == commitment)
-		// The safe path yields a usable schedule: F.1 segment 0 decrypts.
+		// The safe path yields a usable schedule: D.1 segment 0 decrypts.
 		let ctTag =
 			Hex.decode(seg["ciphertext_hex"] as! String)
 			+ Hex.decode(seg["tag_hex"] as! String)
@@ -130,6 +121,29 @@ struct CommitmentVerifyTests {
 				expected: 32, got: 16)
 		) {
 			try schedule.verifyCommitment([UInt8](repeating: 0, count: 16))
+		}
+	}
+
+	/// A wrong or omitted `G` fails the commitment check like a wrong CEK.
+	@Test func startDecryptRejectsWrongOrMissingGlobalAssociatedData() throws {
+		let (cek, info, _, _) = try e1()
+		let g = Array("raae-demo-g".utf8)
+		let authored = try PayloadSchedule(
+			protocolID: ProtocolID.mutable, cek: cek, payloadInfo: info,
+			globalAssociatedData: g)
+		_ = try PayloadSchedule.startDecrypt(
+			protocolID: ProtocolID.mutable, cek: cek, payloadInfo: info,
+			publishedCommitment: authored.commitment, globalAssociatedData: g)
+		#expect(throws: PayloadSchedule.CommitmentError.commitmentMismatch) {
+			_ = try PayloadSchedule.startDecrypt(
+				protocolID: ProtocolID.mutable, cek: cek, payloadInfo: info,
+				publishedCommitment: authored.commitment,
+				globalAssociatedData: Array("raae-demo-h".utf8))
+		}
+		#expect(throws: PayloadSchedule.CommitmentError.commitmentMismatch) {
+			_ = try PayloadSchedule.startDecrypt(
+				protocolID: ProtocolID.mutable, cek: cek, payloadInfo: info,
+				publishedCommitment: authored.commitment)
 		}
 	}
 }

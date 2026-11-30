@@ -61,7 +61,7 @@ enum Label {
 	static let aadLabel = Bytes.ascii("SEAL-DATA")
 	static let commit = Bytes.ascii("commit")
 	static let payloadKey = Bytes.ascii("payload_key")
-	static let accKey = Bytes.ascii("acc_key")
+	static let snapKey = Bytes.ascii("snap_key")
 	static let nonceBase = Bytes.ascii("nonce_base")
 	static let epochKey = Bytes.ascii("epoch_key")
 	static let accContrib = Bytes.ascii("acc_contrib")

@@ -1,10 +1,16 @@
-# Appendix F test vectors
+# Test vectors
 
-Conformance vectors extracted from the vendored draft snapshot (see
-`Spec/SOURCE.md`), renumbered to draft-02's Appendix F. One JSON file per vector group
-(F.1, F.5, F.9, F.16.1, F.17.1, and F.23 — the `SEAL-simple` end-to-end KAT);
-`F16.json` also embeds the F.22.1 negative SnapVerify case, which tampers with
-F.16.1's object. File names follow the draft's current appendix numbering.
+`D1`, `D5`, `D9`, `D16`, `D17` and `D23` are transcribed from Appendix D of
+draft-sullivan-seal-concrete-01 by `Spec/tools/extract_d.py`, which also re-derives
+every printed KDF value with the independent `Spec/tools/kdfcheck.py`. The draft's own
+JSON corpus is not available, so values the text does not print (`wrapped_acc`,
+`new_wrapped_acc`, `stored_object_hex`) are computed, and each file lists them in
+`derived_fields`. `D16` and `D17` embed the rewrite step of D.16.1 and D.17.1.
 
-Populated starting in Stage 1. This placeholder keeps the resource directory present
-so `Package.swift`'s `.copy("Vectors")` resolves.
+`F23.json` is the one remaining draft-02 vector: draft-sullivan-cfrg-raae-02 Appendix
+F.23, the `SEAL-simple` object shipped clients produced. It pins the legacy key
+schedule (its `payload_info` has no `segment_commitment`).
+
+`Tests/SEALTests/Vectors` carries byte copies of `D16`, `D17`, `D23` and `F23`
+(SwiftPM resources cannot be shared across test targets); `VectorSyncTests` fails if
+they drift.

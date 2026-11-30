@@ -1,14 +1,15 @@
 import Foundation
 
-/// Per-message parameters bound into the key schedule (draft §4.4, payload_info).
+/// Per-message parameters bound into the key schedule (draft-sullivan-cfrg-raae-04
+/// §4.4.1, payload_info).
 ///
 /// Wire layout (each element is also `frame()`d individually when fed to the KDF):
 /// ```
 /// aead_id(uint16) | segment_max(uint32) | kdf_id(uint16) | snap_id(uint16) |
-/// nonce_mode(uint8) | epoch_length(uint8) | salt(32)
+/// segment_commitment(uint8, 0x00) | nonce_mode(uint8) | epoch_length(uint8) | salt(32)
 /// ```
 public struct PayloadInfo: Equatable, Sendable {
-	/// Nonce construction (draft Table 10).
+	/// Nonce construction (raae-04 Table 5).
 	public enum NonceMode: UInt8, Equatable, Sendable {
 		case random = 0x00
 		case derived = 0x01
@@ -71,20 +72,23 @@ public struct PayloadInfo: Equatable, Sendable {
 		}
 	}
 
-	/// The ordered list of elements the KDF frames individually as `info` (§4.5.1).
+	/// The ordered list of elements the KDF frames individually as `info`: the eight
+	/// raae-04 §4.4.1 elements, or under `.draft02SealSimple` the seven without
+	/// `segment_commitment`.
 	var kdfInfoElements: [[UInt8]] {
-		[
+		var elements: [[UInt8]] = [
 			Bytes.uint16(Int(aeadID)),
 			Bytes.uint32(segmentMax),
 			Bytes.uint16(Int(kdfID)),
 			Bytes.uint16(Int(snapID)),
-			[nonceMode.rawValue],
-			[epochLength],
-			salt,
 		]
+		if wireRevision == .current { elements.append([0x00]) }
+		elements += [[nonceMode.rawValue], [epochLength], salt]
+		return elements
 	}
 
-	/// The concatenated on-the-wire encoding (44 octets), unframed.
+	/// The concatenated on-the-wire encoding, unframed: 45 octets, or 44 under the
+	/// package-only draft-02 revision.
 	public var wireBytes: [UInt8] {
 		kdfInfoElements.flatMap { $0 }
 	}

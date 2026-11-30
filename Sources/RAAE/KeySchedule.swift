@@ -6,7 +6,7 @@ import SecretBytes
 /// the CEK and `payload_info`. Holds the resolved suite backends for the message.
 ///
 /// The derived **secret** keys (`payloadKey`, `snapKey`, `nonceBase`, and per-segment
-/// keys) are deliberately *not* on the public surface — the draft (§5.8) treats them as
+/// keys) are deliberately *not* on the public surface — the draft treats them as
 /// never exposed through any public API — and are held as zeroizing `SymmetricKey` /
 /// `SecretBytes` values so they are scrubbed when the *last reference* to the key is
 /// released (so on a `startDecrypt` mismatch, dropping the rejected schedule satisfies
@@ -22,11 +22,12 @@ public struct PayloadSchedule {
 	/// (§4.6). Length defaults to `Nh`. `G` is bound only here — never stored, supplied
 	/// by the decryptor from application context.
 	public let commitment: [UInt8]
-	/// Root key for per-segment (epoch) key derivation. Internal; never vended raw (§5.8).
+	/// Root key for per-segment (epoch) key derivation. Internal; never vended raw.
 	let payloadKey: SymmetricKey
-	/// Snapshot authenticator key (`acc_key`). Internal; never vended raw (§5.8).
+	/// Snapshot authenticator key (`snap_key`). Internal; never vended raw (raae-04 §5.7:
+	/// "not exposed through the interface").
 	let snapKey: SymmetricKey
-	/// Base nonce for derived mode; `nil` in random mode. Internal (§5.8). The draft
+	/// Base nonce for derived mode; `nil` in random mode. Internal. The draft
 	/// treats this as a *nonce*, not a key — it is never passed to a key-taking API —
 	/// so it is held as zeroizing `SecretBytes` rather than `SymmetricKey`.
 	let nonceBase: SecretBytes?
@@ -69,6 +70,8 @@ public struct PayloadSchedule {
 		/// `snap_id 0x0000`. An encryptor MUST set a valid tuple and a decryptor MUST
 		/// reject an invalid one. Unknown protocol IDs carry their own profile rules
 		/// and are not constrained here.
+		/// Also thrown, carrying the object's own tuple, when the package-only draft-02
+		/// revision is asked for anything but the shipped `SEAL-simple` row.
 		case invalidProfileTuple(nonceMode: PayloadInfo.NonceMode, snapID: UInt16)
 		case commitmentTooShort(Int)
 		/// Commitment length exceeded what the KDF can emit / the framing can encode
@@ -130,6 +133,16 @@ public struct PayloadSchedule {
 		commitmentLength: Int? = nil
 	) throws {
 		try payloadInfo.validate()
+		if payloadInfo.wireRevision == .draft02SealSimple {
+			guard protocolID == ProtocolID.immutable, payloadInfo.segmentMax == 65536,
+				payloadInfo.nonceMode == .derived, payloadInfo.epochLength == 32,
+				payloadInfo.snapID == SnapID.none
+			else {
+				throw ScheduleError.invalidProfileTuple(
+					nonceMode: payloadInfo.nonceMode, snapID: payloadInfo.snapID
+				)
+			}
+		}
 		guard cek.bitCount == Self.cekLength * 8 else {
 			throw ScheduleError.invalidCEKLength(cek.bitCount / 8)
 		}
@@ -202,7 +215,7 @@ public struct PayloadSchedule {
 			protocolID: protocolID, label: Label.payloadKey,
 			ikm: cek, info: info, outputLength: aead.keyLength)
 		self.snapKey = kdf.deriveKey(
-			protocolID: protocolID, label: Label.accKey,
+			protocolID: protocolID, label: Label.snapKey,
 			ikm: cek, info: info, outputLength: kdf.outputSize)
 		if payloadInfo.nonceMode == .derived {
 			self.nonceBase = try SecretBytes(
@@ -273,7 +286,7 @@ public struct PayloadSchedule {
 	}
 
 	/// `segment_key(i) = KDF(protocol_id, "epoch_key", [payload_key], [uint64(i >> r)], Nk)` (§4.5.2).
-	/// Returns a zeroizing `SymmetricKey`; internal, never vended raw (§5.8).
+	/// Returns a zeroizing `SymmetricKey`; internal, never vended raw.
 	func segmentKey(index: UInt64) -> SymmetricKey {
 		let epochIndex = index >> payloadInfo.epochLength
 		return kdf.deriveKey(

@@ -7,24 +7,24 @@ import Testing
 /// byte-for-byte — the whole point of the custody change is that it moves *where* a
 /// secret lives, never what the derivation or the AEAD computes. `forceArrayPath`
 /// selects the array path at every decision point, so one process can diff the two
-/// against each other and against the published Appendix F bytes.
+/// against each other and against the published Appendix D bytes.
 ///
 /// `.serialized`: the seam is process-global.
 @Suite("Array path vs span path equivalence", .serialized)
 struct PathEquivalenceTests {
-	/// F.1 (`SEAL-RW-v1`, random nonce, AES-256-GCM) inputs.
-	func f1() throws -> (info: PayloadInfo, cek: SymmetricKey, seg: [String: Any]) {
-		let v = try Vectors.load("F1")
+	/// D.1 (`SEAL-RW-v1`, random nonce, AES-256-GCM) inputs.
+	func d1() throws -> (info: PayloadInfo, cek: SymmetricKey, seg: [String: Any]) {
+		let v = try Vectors.load("D1")
 		return (
 			Vectors.payloadInfo(from: v),
 			SymmetricKey(data: Hex.decode(v["cek_hex"] as! String)),
-			v["segment_0"] as! [String: Any]
+			Vectors.segments(from: v)[0]
 		)
 	}
 
-	@Test func scheduleMatchesF1OnBothPaths() throws {
-		let (info, cek, _) = try f1()
-		let v = try Vectors.load("F1")
+	@Test func scheduleMatchesD1OnBothPaths() throws {
+		let (info, cek, _) = try d1()
+		let v = try Vectors.load("D1")
 		let published = v["schedule"] as! [String: Any]
 
 		// `defer` so a throw mid-test cannot leave the process-global seam flipped and
@@ -40,12 +40,12 @@ struct PathEquivalenceTests {
 			#expect(
 				keyHex(schedule.payloadKey) == published["payload_key_hex"]
 					as! String)
-			#expect(keyHex(schedule.snapKey) == published["acc_key_hex"] as! String)
+			#expect(keyHex(schedule.snapKey) == published["snap_key_hex"] as! String)
 		}
 	}
 
 	@Test func randomModeSegmentAgreesAcrossPaths() throws {
-		let (info, cek, seg) = try f1()
+		let (info, cek, seg) = try d1()
 		let nonce = Hex.decode(seg["nonce_hex"] as! String)
 		let isFinal = (seg["is_final"] as! Int) == 1
 		let published =
@@ -78,7 +78,7 @@ struct PathEquivalenceTests {
 	}
 
 	@Test func chachaSegmentAgreesAcrossPaths() throws {
-		// The F.1 case above exercises AES-256-GCM. ChaChaPoly has its own span path,
+		// The D.1 case above exercises AES-256-GCM. ChaChaPoly has its own span path,
 		// so diff it too; AES-128-GCM shares the GCM fast path (residual risk only in
 		// the 16-octet key length) and `AES.GCM._SIV` has no span surface at all.
 		let info = PayloadInfo(

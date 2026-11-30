@@ -24,7 +24,7 @@ enum Hex {
 }
 
 /// Decodes a vector JSON resource bundled with the test target (copies of the core's
-/// vendored Appendix F extracts).
+/// vendored Appendix D extracts).
 enum Vectors {
 	static func load(_ name: String) throws -> [String: Any] {
 		let url = Bundle.module.url(
@@ -34,8 +34,12 @@ enum Vectors {
 	}
 
 	/// Build the `PayloadInfo` described by a vector's `payload_info` block.
+	/// Vectors carry `segment_commitment`, which must be 0, the only value the library
+	/// emits.
 	static func payloadInfo(from v: [String: Any]) -> PayloadInfo {
 		let pi = v["payload_info"] as! [String: Any]
+		precondition(
+			(pi["segment_commitment"] as? Int) == 0, "vector sets segment_commitment")
 		return PayloadInfo(
 			aeadID: UInt16(pi["aead_id"] as! Int),
 			segmentMax: UInt32(pi["segment_max"] as! Int),

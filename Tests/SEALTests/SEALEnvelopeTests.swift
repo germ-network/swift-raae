@@ -10,7 +10,7 @@ import Testing
 /// behaviour the prefix's lack of authentication depends on.
 @Suite("SEAL envelope")
 struct SEALEnvelopeTests {
-	/// `SEAL-simple(AES-256-GCM, HKDF-SHA-256)` — the F.23 instantiation.
+	/// `SEAL-simple(AES-256-GCM, HKDF-SHA-256)` — the D.23 instantiation.
 	let simple = try! SEALConfiguration(scheme: .simple, aeadID: 0x0002, kdfID: 0x0001)
 	/// The smallest `segment_max` the envelope admits, for cheap multi-segment cases.
 	let small = try! SEALConfiguration(
@@ -53,9 +53,9 @@ struct SEALEnvelopeTests {
 		#expect(try SEALEnvelope.parse(object) == parsed)
 	}
 
-	/// The envelope must not disturb the bytes the F.23 KAT pins.
-	@Test func wrappedObjectIsTheUnmodifiedF23Object() throws {
-		let v = try Vectors.load("F23")
+	/// The envelope must not disturb the bytes the D.23 KAT pins.
+	@Test func wrappedObjectIsTheUnmodifiedD23Object() throws {
+		let v = try Vectors.load("D23")
 		let stored = Data(Hex.decode(v["stored_object_hex"] as! String))
 		let cek = SymmetricKey(data: Hex.decode(v["cek_hex"] as! String))
 		let salt = Hex.decode((v["payload_info"] as! [String: Any])["salt_hex"] as! String)

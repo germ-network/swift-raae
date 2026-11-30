@@ -24,8 +24,7 @@ public enum ConstantTime {
 public struct MaskedMultisetHash {
 	public let protocolID: [UInt8]
 	public let kdf: KeyDerivation
-	/// Snapshot key (`acc_key`). Internal + zeroizing; the draft (§5.8) keeps it off any
-	/// public API.
+	/// Snapshot key (`snap_key`). Internal + zeroizing; raae-04 §5.7: "not exposed through the interface".
 	let snapKey: SymmetricKey
 
 	/// `Nh` — the accumulator/tag/mask width.

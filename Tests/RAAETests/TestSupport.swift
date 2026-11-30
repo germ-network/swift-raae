@@ -45,10 +45,12 @@ enum Vectors {
 		return try JSONSerialization.jsonObject(with: data) as! [String: Any]
 	}
 
-	/// Build the `PayloadInfo` described by a vector's `payload_info` block.
+	/// Build the `PayloadInfo` described by a vector's `payload_info` block. A block
+	/// with `segment_commitment` is a current-revision vector and must carry 0, the only
+	/// value the library emits; a block without it is a draft-02 vector.
 	static func payloadInfo(from v: [String: Any]) -> PayloadInfo {
 		let pi = v["payload_info"] as! [String: Any]
-		return PayloadInfo(
+		var info = PayloadInfo(
 			aeadID: UInt16(pi["aead_id"] as! Int),
 			segmentMax: UInt32(pi["segment_max"] as! Int),
 			kdfID: UInt16(pi["kdf_id"] as! Int),
@@ -58,15 +60,35 @@ enum Vectors {
 			epochLength: UInt8(pi["epoch_length"] as! Int),
 			salt: Hex.decode(pi["salt_hex"] as! String)
 		)
+		if let commitment = pi["segment_commitment"] as? Int {
+			precondition(commitment == 0, "vector sets segment_commitment")
+		} else {
+			info.wireRevision = .draft02SealSimple
+		}
+		return info
 	}
 
-	/// Build the `PayloadSchedule` for a vector (always `SEAL-RW-v1` in Appendix F).
+	/// The vector's protocol ID.
+	static func protocolID(from v: [String: Any]) -> [UInt8] {
+		Array((v["protocol_id"] as! String).utf8)
+	}
+
+	/// Build the `PayloadSchedule` for a vector, under the vector's protocol ID.
 	static func schedule(from v: [String: Any]) throws -> PayloadSchedule {
 		try PayloadSchedule(
-			protocolID: ProtocolID.mutable,
+			protocolID: protocolID(from: v),
 			cek: SymmetricKey(data: Hex.decode(v["cek_hex"] as! String)),
 			payloadInfo: payloadInfo(from: v)
 		)
+	}
+
+	/// The vector's segments: the `segments` array, or the lone `segment_0` of the
+	/// draft-02 F.23 file.
+	static func segments(from v: [String: Any]) -> [[String: Any]] {
+		if let list = v["segments"] as? [[String: Any]] { return list }
+		var seg = v["segment_0"] as! [String: Any]
+		seg["index"] = 0
+		return [seg]
 	}
 
 	/// Concatenated `ct || tag` for a segment dictionary.

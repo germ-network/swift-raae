@@ -10,12 +10,12 @@ import Testing
 @Suite("Write-once profile (SEAL-RO-v1)")
 struct WriteOnceProfileTests {
 	func makeSchedule(
-		protocolID: [UInt8], aeadID: UInt16, epochLength: UInt8 = 0,
-		snapID: UInt16 = SnapID.none
+		protocolID: [UInt8], aeadID: UInt16, segmentMax: UInt32 = 16384,
+		epochLength: UInt8 = 0, snapID: UInt16 = SnapID.none
 	) throws -> PayloadSchedule {
 		// §4.10.2 Table 13 pins SEAL-RO-v1 to derived nonce + snap_id 0x0000.
 		let info = PayloadInfo(
-			aeadID: aeadID, segmentMax: 16384, kdfID: 0x0001, snapID: snapID,
+			aeadID: aeadID, segmentMax: segmentMax, kdfID: 0x0001, snapID: snapID,
 			nonceMode: .derived, epochLength: epochLength,
 			salt: [UInt8](repeating: 0x04, count: 32))
 		return try PayloadSchedule(
@@ -70,48 +70,32 @@ struct WriteOnceProfileTests {
 			associatedData: [], plaintext: [1, 2, 3])
 	}
 
-	/// KAT pinning the SEAL-RO-v1 schedule bytes (CEK 32×0xAA, salt 32×0x04,
-	/// AES-256-GCM, HKDF-SHA-256, derived mode, snap_id 0x0000, epoch_length 0,
-	/// G empty), guarding the profile-string, snap_id, and G plumbing: these
-	/// derivations differ from the vendored RW vectors only through `protocol_id`
-	/// and the Table-13 tuple. Provenance: every value below was verified against
-	/// an independent from-scratch implementation of the labeled KDF (§4.3/§4.5,
-	/// HMAC-SHA-256 Extract/Expand + lp16 framing, Python hmac/hashlib), byte-exact.
+	/// KAT pinning the SEAL-RO-v1 schedule bytes to seal-concrete-01 Appendix D.23
+	/// (CEK 32×0xAA, salt 32×0x04, AES-256-GCM, HKDF-SHA-256, derived mode,
+	/// `snap_id 0x0000`, `segment_max` 65536, epoch_length 32, G empty), guarding the
+	/// profile-string, snap_id and G plumbing.
 	@Test func writeOnceScheduleKAT() throws {
-		let schedule = try makeSchedule(protocolID: ProtocolID.immutable, aeadID: 0x0002)
+		let schedule = try makeSchedule(
+			protocolID: ProtocolID.immutable, aeadID: 0x0002, segmentMax: 65536,
+			epochLength: 32)
 		#expect(
 			Hex.encode(schedule.commitment)
-				== "0436f553c7263df555678aa4b69e62744cfb83b8766c61547e7056f5ada0ebd1"
+				== "50e2ed8d8211bc77be4a9c48fc39b7c208f2a7f7248dc13767024999a0ec760b"
 		)
 		#expect(
 			keyHex(schedule.payloadKey)
-				== "12214bbacc661faa6eb59408bb20a5a723a004aebf7ad4793714a326dfa0b9be"
+				== "b03d7bedadce359c341811ee803a188777070819d75e287eff5efd785f774654"
 		)
-		#expect(
-			keyHex(schedule.snapKey)
-				== "9409c75ebaec9400e3bc14506cb1ed3cf20a746b3a55ff83ce9bbff6ff1a1b36"
-		)
-		#expect(schedule.nonceBase != nil)
-		#expect(keyHex(schedule.nonceBase!) == "dd51735b458d7b2c3131986e")
-		// epoch_length 0 ⇒ segment_key(i) = epoch_key(i), distinct per segment.
+		#expect(keyHex(schedule.nonceBase!) == "42ccc572f4d26f10705d3604")
 		#expect(
 			keyHex(schedule.segmentKey(index: 0))
-				== "248158f175ac87ab6aa38d30b520c5f49c80bd86a3ffec28c2da5dc8055bd0d6"
+				== "d01604cc3ad94b9a8bae8b25d506862337d97cbf072e29a7d13caa5879feac26"
 		)
-		#expect(
-			keyHex(schedule.segmentKey(index: 1))
-				== "19399e1302ed3dc9e3bfa4ac952b6fba799c2a5830fb5ee34afbdd52dd4545a0"
-		)
-		let base = schedule.nonceBase!
 		#expect(
 			Hex.encode(
 				try Segment.derivedNonce(
-					nonceBase: base, position: .init(index: 0, isFinal: false)))
-				== "dd51735b458d7b2c3131986e")
-		#expect(
-			Hex.encode(
-				try Segment.derivedNonce(
-					nonceBase: base, position: .init(index: 1, isFinal: true)))
-				== "dd51735b458d7b2c3131986d")
+					nonceBase: schedule.nonceBase!,
+					position: .init(index: 0, isFinal: true)))
+				== "42ccc572f4d26f10705d3605")
 	}
 }
