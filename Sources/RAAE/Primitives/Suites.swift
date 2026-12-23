@@ -44,6 +44,9 @@ public enum SnapID {
 	public static let none: UInt16 = 0x0000
 	/// Masked multiset hash (seal-concrete-01 §5.1).
 	public static let maskedMultisetHash: UInt16 = 0x0001
+	/// Epoch digest tree (seal-concrete-01 §5.3). Valid here only under `SEAL-RO-v1`;
+	/// the SEAL product's `SEALAttachment` computes and checks its snapshot.
+	public static let epochDigestTree: UInt16 = 0x0003
 }
 
 /// Profile protocol identifiers (seal-concrete-01 §3.2, Table 5).

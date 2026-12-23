@@ -40,10 +40,18 @@ public enum SEALError: Error, Equatable {
 	/// on a `SEAL-RO-v1` configuration: "an encryptor under SEAL-RO-v1 MUST NOT
 	/// rewrite a segment once it has been written" (seal-concrete-01 §3.2).
 	case writeOnceProfileForbidsRewrite
-	/// `rewrite(_:replacing:)` was handed a segment whose `(index, tag)` is not in
-	/// the set the rewriter verified at resume (unknown index, or a stale copy from
-	/// before an earlier rewrite of the same index).
+	/// A segment is not in the set that was verified. For `rewrite(_:replacing:)`: its
+	/// `(index, tag)` is not in the set the rewriter verified at resume (unknown index,
+	/// or a stale copy from before an earlier rewrite of the same index). For
+	/// ``SEALAttachmentReader/decrypt(_:ofSegment:)``: its ciphertext is not the one the
+	/// trusted reference authenticates at that index, or there is no such segment.
 	case segmentNotInVerifiedSet(UInt64)
+	/// An attachment's trusted reference is not `32 + 2 * Nh` octets.
+	case referenceByteCountMismatch(expected: Int, got: Int)
+	/// An attachment's header is not the size its suite and plaintext length give.
+	case headerByteCountMismatch(expected: Int, got: Int)
+	/// A plaintext length that is negative or too large to lay out as an attachment.
+	case unsupportedPlaintextByteCount(Int)
 	/// A derived-nonce MRAE encryption would take `L_obj * B_obj` past the object's
 	/// workload limit (raae-04 §5.8.7.4). Always a hard stop: the object is frozen.
 	case workloadBudgetExceeded
@@ -91,9 +99,10 @@ public enum SEALError: Error, Equatable {
 /// > The other rows remain *parameter sets*: a host claiming one on the wire must
 /// > also implement its bound layout.
 ///
-/// > Note: the table's `SEAL-attachment`, `SEAL-attachment-small` and `SEAL-log` rows
-/// > need strict authenticators or the append-only profile, which this engine does
-/// > not implement, so they have no case here.
+/// > Note: `SEAL-attachment` is ``SEALAttachment``, a type of its own because its reader
+/// > checks each segment against a reference the caller supplies. `SEAL-attachment-small` and
+/// > `SEAL-log` need the digest transcript and the append-only profile, which this engine
+/// > does not implement.
 public enum SEALScheme: CaseIterable, Equatable, Sendable {
 	/// `SEAL-simple`: write-once content read whole. `SEAL-RO-v1`, 65536,
 	/// derived nonce, epoch_length 32, linear layout in its reduced immutable form
