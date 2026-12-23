@@ -107,6 +107,7 @@ public struct SEALAttachment: Sendable {
 	///
 	/// - Parameter globalAssociatedData: the raAE `G` (raae-04 §4.6): bound into the
 	///   commitment, never stored, and supplied again to open.
+	/// - Throws: `ScheduleError.invalidCEKLength` for a CEK that is not 32 octets.
 	public func seal(
 		_ plaintext: Data, cek: SymmetricKey, globalAssociatedData: Data = Data()
 	) throws -> SealedAttachment {
@@ -243,6 +244,7 @@ public struct SealedAttachment: Equatable, Sendable {
 ///
 /// Every value it checks a segment against was verified against the trusted reference.
 public struct SEALAttachmentReader {
+	/// The byte map of the object this reader opens.
 	public let geometry: SEALAttachmentGeometry
 	let schedule: PayloadSchedule
 	/// Each segment's verified `LH(ct_i) || tag_i`, in index order.

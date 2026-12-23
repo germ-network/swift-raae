@@ -272,10 +272,13 @@ header = salt(32) || commitment(Nh) || snapshot(Nh) || d_0 ... d_{n_ep-1} || (LH
   segment fills the slot, or zeros do. The draft does not fix the choice, and a reader
   has to make the same one, since nothing on the wire records it.
   Here the first segment fills the slot, with the fewest segments such that none is
-  empty (an empty plaintext is one empty segment). Where no count allows that, the slot
-  is zero-padded to the next boundary, with `ceil(length / segment_max)` segments. That
-  happens because the header grows with the count: with the row's parameters at `Nh = 32`,
-  first for lengths 89,129,009 to 89,259,984.
+  empty (an empty plaintext is one empty segment). A lone segment shorter than the slot
+  ends the object there, short of the boundary; c-01 §4.2's unpadded form has the first
+  segment end on it, so that case is this package's reading and neither of the draft's
+  forms. Where no count allows a filled slot, the slot is zero-padded to the next
+  boundary, with `ceil(length / segment_max)` segments. That happens because the header
+  grows with the count: with the row's parameters at `Nh = 32`, first for lengths
+  89,129,009 to 89,259,984.
 - **Padding is not checked.** The reader never sees it. A protocol that needs every octet
   of the object fixed carries a digest of the whole object.
 - **The reader recomputes the heads** from every entry, once, which c-01 §5.3 permits:
