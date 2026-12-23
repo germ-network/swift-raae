@@ -6,6 +6,7 @@ Run directly to print the SEAL-simple schedule under draft-02 and -04 encodings.
 import hmac,hashlib
 def fr(x): assert len(x)<=0xFFFE; return len(x).to_bytes(2,'big')+x
 def enc(*xs): return b''.join(fr(x) for x in xs)
+def lh(x): return hmac.new(b'raAE-LP-v1',x,hashlib.sha256).digest()
 def kdf(pid,label,ikm,info,L):
     prk=hmac.new(pid,enc(pid,label,*ikm),hashlib.sha256).digest()
     ei=enc(pid,label,*info,L.to_bytes(2,'big')); out=b'';t=b'';c=1

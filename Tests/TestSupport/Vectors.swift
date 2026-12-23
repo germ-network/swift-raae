@@ -12,8 +12,8 @@ package enum Vectors {
 	}
 
 	/// Build the `PayloadInfo` described by a vector's `payload_info` block. A block
-	/// with `segment_commitment` is a current-revision vector and must carry 0, the only
-	/// value the library emits; a block without it is a draft-02 vector.
+	/// with `segment_commitment` is a current-revision vector and must carry the value
+	/// the library emits for its `snap_id`; a block without it is a draft-02 vector.
 	package static func payloadInfo(from v: [String: Any]) -> PayloadInfo {
 		let pi = v["payload_info"] as! [String: Any]
 		var info = PayloadInfo(
@@ -27,7 +27,9 @@ package enum Vectors {
 			salt: Hex.decode(pi["salt_hex"] as! String)
 		)
 		if let commitment = pi["segment_commitment"] as? Int {
-			precondition(commitment == 0, "vector sets segment_commitment")
+			precondition(
+				commitment == (info.snapID == SnapID.epochDigestTree ? 1 : 0),
+				"segment_commitment is not the one the library emits")
 		} else {
 			info.wireRevision = .draft02SealSimple
 		}

@@ -1,6 +1,6 @@
 import re,sys,json
 sys.path.insert(0,sys.argv[1])
-from kdfcheck import kdf
+from kdfcheck import kdf,enc,lh
 src,outdir=sys.argv[2],sys.argv[3]
 raw=open(src).read()
 raw=re.sub(r'\n\n?Sullivan [^\n]*\n\x0c?\n?Internet-Draft[^\n]*\n','\n',raw)
@@ -101,3 +101,48 @@ for name,(t,e,pid) in blocks.items():
         s=v['segments'][0]; j['stored_object_hex']=v['salt']+v['commitment']+s['ciphertext']+s['tag']; j['derived_fields'].append('stored_object_hex')
     json.dump(j,open(f"{outdir}/{name}.json",'w'),indent='\t'); open(f"{outdir}/{name}.json",'a').write('\n')
     print(name,'OK',len(segs),'segments', 'derived:',j['derived_fields'])
+
+# D.21 prints component values without the field names and block shape the parser above
+# reads, and takes its context and first two ciphertexts from D.20.
+VALUE=re.compile(r'^\s+([a-z_]+(?:_\d+|\(\d+\))?)\s+\((\d+) octets\):\s*$')
+def values(bl):
+    out={};size={};cur=None
+    for l in bl:
+        m=VALUE.match(l)
+        if m: cur=m.group(1); size[cur]=int(m.group(2))*2; out[cur]=''; continue
+        m=HEX.match(l)
+        if m and cur and len(out[cur])<size[cur]: out[cur]+=m.group(1)
+    for k in out: check(len(out[k])==size[k],'D21 length of '+k)
+    return out
+v20=values(block(r'^D\.20\.  ',r'^D\.21\.  ')); d21=block(r'^D\.21\.  ',r'^D\.22\.  '); v=values(d21)
+pid=b'SEAL-RO-v1'; salt=b'\x04'*32; r=1
+pi=[b'\x00\x02',(65536).to_bytes(4,'big'),b'\x00\x01',b'\x00\x03',b'\x01',b'\x01',bytes([r]),salt]
+com=kdf(pid,b'commit',[cek],pi+[b''],32); check(com.hex()==v['commitment'],'D21 commitment')
+sk=kdf(pid,b'snap_key',[cek],pi,32); check(sk.hex()==v['snap_key'],'D21 snap_key')
+leaves=[b(v[f'leaf({i})']) for i in range(4)]
+for i,l in enumerate(leaves):
+    check(len(l)==56 and l[48:]==((i<<1)|(i==3)).to_bytes(8,'big'),f'D21 counter {i}')
+for i in range(2):
+    check(leaves[i][:48]==lh(b(v20[f'ct_{i}']))+b(v20[f'tag_{i}']),f'D21 leaf {i} against the D.20.1 inputs')
+def tree(ikm,head,root,ls):
+    val=lambda label,n,run: kdf(pid,label,ikm,pi+[com,n.to_bytes(8,'big'),lh(run)],32)
+    heads=[val(head,len(ls[a:a+2**r]),enc(*ls[a:a+2**r])) for a in range(0,len(ls),2**r)]
+    return heads,val(root,len(ls),b''.join(heads))
+for ikm,head,root,h,s in [([sk],b'snap_epoch',b'snap_epoch_root','d_','snapshot'),([],b'snap_epoch_pub',b'snap_epoch_root_pub','pd_','pub_snapshot')]:
+    heads,full=tree(ikm,head,root,leaves)
+    for e,x in enumerate(heads): check(x.hex()==v[f'{h}{e}'],f'D21 {h}{e}')
+    check(full.hex()==v[s],'D21 '+s)
+    check(tree(ikm,head,root,leaves[:2])[1].hex()==v[s+'(2)'],f'D21 {s}(2)')
+j={'name':'D.21 '+d21[0].split('  ',1)[1].strip(),
+   'source':'draft-sullivan-seal-concrete-01 Appendix D.21, with ct_0 and ct_1 from D.20.1; transcribed from the published text',
+   'derived_fields':[],
+   'protocol_id':pid.decode(),'cek_hex':cek.hex(),
+   'payload_info':{'aead_id':2,'segment_max':65536,'kdf_id':1,'snap_id':3,'segment_commitment':1,'nonce_mode':1,'epoch_length':r,'salt_hex':salt.hex()},
+   'schedule':{'commitment_hex':v['commitment'],'snap_key_hex':v['snap_key']},
+   'ciphertexts_hex':[v20['ct_0'],v20['ct_1']],
+   'leaves_hex':[v[f'leaf({i})'] for i in range(4)],
+   'epoch_heads_hex':[v['d_0'],v['d_1']],
+   'snapshot_hex':v['snapshot'],
+   'snapshot_at_2_hex':v['snapshot(2)']}
+json.dump(j,open(f"{outdir}/D21.json",'w'),indent='\t'); open(f"{outdir}/D21.json",'a').write('\n')
+print('D21 OK',len(leaves),'leaves',len(v),'printed values')

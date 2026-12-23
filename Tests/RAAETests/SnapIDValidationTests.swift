@@ -22,8 +22,8 @@ struct SnapIDValidationTests {
 	@Test func knownSnapIDsAreAccepted() throws {
 		// 0x0000 none, 0x0001 masked multiset hash (seal-concrete-01 Table 3). Each is
 		// accepted under the profile whose Table 5 tuple admits it: MMH under SEAL-RW-v1,
-		// none under SEAL-RO-v1 (derived nonce; ProfileTupleTests covers the
-		// cross-pairings).
+		// none under SEAL-RO-v1 (derived nonce; ProfileTupleTests and
+		// EpochDigestTreeTests cover the cross-pairings).
 		_ = try makeSchedule(snapID: SnapID.maskedMultisetHash)
 		let roInfo = PayloadInfo(
 			aeadID: 0x0002, segmentMax: 16384, kdfID: 0x0001, snapID: SnapID.none,
@@ -35,6 +35,7 @@ struct SnapIDValidationTests {
 			payloadInfo: roInfo)
 		#expect(SuiteRegistry.isKnownSnapID(SnapID.none))
 		#expect(SuiteRegistry.isKnownSnapID(SnapID.maskedMultisetHash))
+		#expect(SuiteRegistry.isKnownSnapID(SnapID.epochDigestTree))
 	}
 
 	@Test func unknownSnapIDsAreRejected() {
@@ -48,15 +49,13 @@ struct SnapIDValidationTests {
 	}
 
 	@Test func draft02UnimplementedSnapIDsAreRejected() {
-		// seal-concrete-01 Table 3 defines 0x0002 (digest transcript) and 0x0003 (epoch
-		// digest tree);
-		// this build implements neither, so both are rejected as unsupported — not
-		// silently accepted as valid parameters.
-		for id in [UInt16(0x0002), 0x0003] {
-			#expect(!SuiteRegistry.isKnownSnapID(id))
-			#expect(throws: PayloadSchedule.ScheduleError.unsupportedSnapID(id)) {
-				_ = try makeSchedule(snapID: id)
-			}
+		// seal-concrete-01 Table 3 defines 0x0002 (digest transcript); this build does not
+		// implement it, so it is rejected as unsupported — not silently accepted as a
+		// valid parameter.
+		let id: UInt16 = 0x0002
+		#expect(!SuiteRegistry.isKnownSnapID(id))
+		#expect(throws: PayloadSchedule.ScheduleError.unsupportedSnapID(id)) {
+			_ = try makeSchedule(snapID: id)
 		}
 	}
 }

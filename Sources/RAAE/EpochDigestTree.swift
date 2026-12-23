@@ -22,16 +22,41 @@ package struct EpochDigestTree {
 	package func leaf(
 		at position: SegmentPosition, ciphertextDigest: [UInt8], tag: [UInt8]
 	) -> [UInt8] {
-		fatalError("unimplemented")
+		// As for the derived nonce: a larger index would lose its top bit and give the leaf
+		// of `index - 2^63`.
+		precondition(position.index < 1 << 63)
+		return ciphertextDigest + tag
+			+ Bytes.uint64((position.index << 1) | (position.isFinal ? 1 : 0))
 	}
 
 	/// The epoch heads `d_0 ... d_{n_ep-1}` over every leaf of the object in index order.
 	package func heads(leaves: [[UInt8]]) -> [[UInt8]] {
-		fatalError("unimplemented")
+		// `2^r` reaches 2^63, past `Int.max`.
+		let epochSize = Int(clamping: UInt64(1) << schedule.payloadInfo.epochLength)
+		return stride(from: 0, to: leaves.count, by: epochSize).map { start in
+			let epoch = Array(leaves[start...].prefix(epochSize))
+			return value(
+				label: Label.snapEpoch, count: UInt64(epoch.count),
+				run: schedule.kdf.encode(epoch))
+		}
 	}
 
 	/// The keyed snapshot over the epoch heads and `n_seg`.
 	package func keyedSnapshot(segmentCount: UInt64, heads: [[UInt8]]) -> [UInt8] {
-		fatalError("unimplemented")
+		value(
+			label: Label.snapEpochRoot, count: segmentCount, run: Array(heads.joined()))
+	}
+
+	/// The one shape of every keyed value of the tree (seal-concrete-01 §5.2):
+	/// `KDF(protocol_id, label, [snap_key],
+	/// [...payload_info, commitment, uint64(count), LH(run)], Nh)`.
+	private func value(label: [UInt8], count: UInt64, run: [UInt8]) -> [UInt8] {
+		schedule.kdf.derive(
+			protocolID: schedule.protocolID, label: label, ikm: schedule.snapKey,
+			info: schedule.payloadInfo.kdfInfoElements + [
+				schedule.commitment, Bytes.uint64(count),
+				schedule.kdf.longHash(run),
+			],
+			outputLength: schedule.kdf.outputSize)
 	}
 }
