@@ -15,7 +15,7 @@ companion Internet-Drafts (individual drafts, Informational, not CFRG-adopted):
   segment and top-level algorithms, and the usage limits. seal-concrete-01 defines the
   concrete parts: the AEAD and KDF code points (Tables 1 and 2), the `snap_id` and
   `nonce_mode` registries (Tables 3 and 4), the profiles (§3.2, Table 5), the
-  serialization layouts (§4), the masked multiset hash (§5.1), the named
+  serialization layouts (§4), the masked multiset hash (§5.1), the epoch digest tree (§5.3), the named
   instantiations (§7, Table 10) and the test vectors (Appendix D).
 - **Legacy authority:** draft-02 is vendored only as the authority for the
   `SEALDraft02` product, which reads and writes the `SEAL-simple` objects earlier
@@ -36,8 +36,8 @@ older commit is not evidence of anything.
 The deltas that affect bytes or behaviour here:
 
 - **`payload_info`** gains `segment_commitment` (raae-04 §4.4.1), one octet between
-  `snap_id` and `nonce_mode`. This package emits `0x00`: setting it needs a strict
-  authenticator, which is not implemented. Every derived value changes as a result.
+  `snap_id` and `nonce_mode`. This package emits `0x01` with the epoch digest tree
+  (`snap_id 0x0003`) and `0x00` otherwise. Every derived value changes as a result.
 - **Labels.** The snapshot key label is `"snap_key"` (raae-04 Table 4; draft-02 had
   `"acc_key"`). The masked multiset hash labels are `"acc_contrib"`, `"snap_acc"` and
   `"acc_mask"` (seal-concrete-01 §5.1; draft-02 had `"snapshot_tag"` and
@@ -64,14 +64,18 @@ seal-concrete-01 Appendix D says its vectors live in a JSON file in the draft
 repository. That file is not reachable, so the vendored vectors are transcribed from
 the text instead:
 
-- `Spec/tools/extract_d.py` parses D.1, D.5, D.9, D.16.1, D.17.1 and D.23 out of the
+- `Spec/tools/extract_d.py` parses D.1, D.5, D.9, D.16.1, D.17.1, D.21 and D.23 out of the
   vendored seal-concrete-01 text and writes one JSON file per block. As it goes it
   re-derives every printed KDF value with `Spec/tools/kdfcheck.py`, an independent
   HKDF-SHA-256 implementation of the raae-04 two-step combiner that shares no code with
   the Swift package: commitment, `payload_key`, `snap_key`, `nonce_base`, each epoch
   and segment key, each derived nonce, each contribution, the accumulator, `snap_acc`,
   and for the rewrite blocks the new contribution, delta, accumulator and `snap_acc`.
-  Any mismatch stops the run.
+  For D.21 it re-derives every printed value: the commitment, `snap_key`, the leaves of
+  segments 0 and 1 from the ciphertexts and tags of D.20.1, and the epoch heads and
+  snapshots, keyed and public, at counts 4 and 2. The text prints no ciphertext for
+  segments 2 and 3, so of their leaves only the counters are checked, and the public
+  values are checked here only. Any mismatch stops the run.
 - Values that are not KDF outputs (ciphertexts, tags, segment AADs and random nonces)
   are transcribed, not recomputed. The Swift known-answer tests pin them by
   decrypting and re-encrypting under the vector's inputs.
@@ -80,6 +84,11 @@ the text instead:
   `acc` and the `acc_mask` derivation of seal-concrete-01 §5.1), and D.23's
   `stored_object_hex` (salt, commitment, ciphertext and tag in the reduced linear
   layout of seal-concrete-01 §4.5).
+- `Spec/tools/attachment.py` computes whole `SEAL-attachment` objects, which neither
+  draft has a vector for. It is written from the drafts' text with the Python standard
+  library only, on `kdfcheck.py` and a plain-Python AES-256-GCM that it first checks
+  against the D.9 and D.23 segments. The leading slot is filled by the rule in
+  `NOTES.md`, which is this package's choice and not the draft's.
 - D.22, the negative SnapVerify vector, prints no values ("regenerated with the rest
   of the corpus"). `MaskedMultisetHashTests.tamperedTagFailsVerify` takes its place:
   it flips the first octet of D.16.1's `tag_0` and checks that verify rejects.
@@ -88,9 +97,11 @@ To reproduce the vendored files:
 
 ```sh
 python3 -I Spec/tools/extract_d.py Spec/tools Spec/draft-sullivan-seal-concrete-01.txt <outdir>
+python3 -I Spec/tools/attachment.py Spec/tools Tests/TestSupport/Vectors <outdir>
 ```
 
-The output is byte-identical to `Tests/TestSupport/Vectors/D*.json`, which every test
+The output is byte-identical to `Tests/TestSupport/Vectors/D*.json` and
+`Attachment.json`, which every test
 target reads through the internal `TestSupport` target. `python3 -I Spec/tools/kdfcheck.py` alone prints the
 `SEAL-simple` schedule under both the draft-02 and raae-04 encodings.
 

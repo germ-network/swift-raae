@@ -5,13 +5,13 @@ A Swift implementation of **random-access authenticated encryption (raAE)** and 
 drafts [`draft-sullivan-cfrg-raae-04`](https://www.ietf.org/archive/id/draft-sullivan-cfrg-raae-04.txt)
 (the construction) and
 [`draft-sullivan-seal-concrete-01`](https://www.ietf.org/archive/id/draft-sullivan-seal-concrete-01.txt)
-(the cipher suites, profiles, layouts, masked multiset hash and named instantiations).
+(the cipher suites, profiles, layouts, snapshot authenticators and named instantiations).
 Both are vendored as text under [`Spec/`](Spec/SOURCE.md), and citations in this
 repository name the draft they cite.
 
 > **Status: pre-1.0.** The engine is complete for both profiles — write-once and
 > rewritable — and every cryptographic stage is pinned byte-exact against
-> seal-concrete-01's Appendix D vectors. What is *not* settled is the target: both are
+> seal-concrete-01's Appendix D vectors or an independent computation. What is *not* settled is the target: both are
 > individual Internet-Drafts (Informational, not CFRG-adopted) and are expected to
 > change, so **stored bytes are not stable across draft revisions**. The move from
 > draft-02 to raae-04 changed every derived key; the `SEALDraft02` product keeps the
@@ -31,7 +31,8 @@ enabling:
   reordered/modified segments are detected).
 
 SEAL realises raAE from a parameterized KDF key schedule, a per-segment AEAD, a
-commitment binding the key + parameters, and a masked-multiset-hash snapshot.
+commitment binding the key + parameters, and a snapshot over the segments: a masked
+multiset hash for rewritable objects, an epoch digest tree for attachments.
 
 ## Design
 
@@ -109,7 +110,7 @@ let reader = try config.startDecryption(cek: cek, headerBlock: headerBytes)
 let chunk = try reader.decrypt(block: bytes, at: geometry.position(ofSegment: index)!)
 ```
 
-Under the immutable profile no snapshot runs, so completeness rests on the final
+This container carries no snapshot, so completeness rests on the final
 segment opening with `is_final = 1`; an interior block proves nothing about
 completeness.
 
@@ -133,6 +134,35 @@ unauthenticated but commitment-bound: every field it declares feeds key derivati
 so altering one fails the commitment before any AEAD operation rather than downgrading
 anything. Envelopes are written at version `0x02`; `SEALEnvelope.parse` rejects the
 draft-02 version `0x01`.
+
+### Attachments checked against a reference
+
+`SEALAttachment` is the `SEAL-attachment(aead_id, kdf_id)` named instantiation
+(seal-concrete-01 §7), for write-once content that one party stores and another opens
+as it arrives. Sealing returns the object and, apart from it, a reference of
+`32 + 2 * Nh` octets that authenticates every segment:
+
+```swift
+let scheme = try SEALAttachment(aeadID: 0x0002, kdfID: 0x0001)
+let sealed = try scheme.seal(photo, cek: cek)
+// Store sealed.object anywhere. Send sealed.reference, the CEK and photo.count in an
+// encrypted and authenticated message.
+
+// `length` comes from that message: cap it before fetching or allocating by it.
+let geometry = try scheme.geometry(plaintextByteCount: length)
+let reader = try scheme.startDecryption(
+    cek: cek, trustedReference: reference, plaintextByteCount: length,
+    header: try await fetch(range: 0..<geometry.headerByteCount))
+for index in 0..<geometry.segmentCount {
+    let bytes = try await fetch(range: geometry.ciphertextRange(ofSegment: index)!)
+    let chunk = try reader.decrypt(bytes, ofSegment: index)
+}
+```
+
+Each segment is checked against the reference before it is decrypted, so nobody can
+substitute other content, not even someone who holds the CEK. Segments open in any
+order. `LongHash` computes the drafts' `LH` incrementally, for a protocol that also
+wants a digest over the whole object or a prefix of it.
 
 ### Reading what earlier releases wrote
 
@@ -182,20 +212,24 @@ swift test
 | SEAL D3 | Immutable linear container (seal-concrete-01 §4.5), D.23-pinned; `SEAL-simple` claimable | ✅ |
 | — | `SEALEnvelope`: self-describing suite prefix over the container | ✅ |
 | — | raae-04 / seal-concrete-01 resync; derived-nonce MRAE object workload; `SEALDraft02` | ✅ |
+| — | `SEALAttachment`: `SEAL-attachment` with the epoch digest tree and the aligned layout | ✅ |
 | SEAL D1/D2/D4–D6 | Hedged + plaintext-bound nonces, extend/truncate, digest overloads | planned |
 
 Suite coverage: **AEAD** AES-128/256-GCM, ChaCha20-Poly1305, AES-256-GCM-SIV; **KDF**
 HKDF-SHA-256/384/512. AEGIS and TurboSHAKE are documented future work
 ([`Spec/STAGE4-FEASIBILITY.md`](Spec/STAGE4-FEASIBILITY.md)). Snapshot authenticators:
-none (`0x0000`) and the masked multiset hash (`0x0001`); the strict authenticators,
-the append-only profile and the aligned, split and append-log layouts are not
-implemented.
+none (`0x0000`), the masked multiset hash (`0x0001`) and, in `SEALAttachment` alone, the
+epoch digest tree (`0x0003`), whose public snapshot is not implemented. The aligned
+layout ships for `SEALAttachment` only. The digest transcript, the append-only profile
+and the split and append-log layouts are not implemented.
 
 Every cryptographic stage is validated **byte-exact** against seal-concrete-01's
 Appendix D test vectors (vendored under `Tests/TestSupport/Vectors/`): D.1, D.5, D.9,
-D.16.1, D.17.1 and the D.23 `SEAL-simple` end-to-end KAT. The draft's own vector
-file is not published, so these are transcribed from the text and cross-checked by
-`Spec/tools/` (see [`Spec/SOURCE.md`](Spec/SOURCE.md)). The draft-02 F.23 vector and
+D.16.1, D.17.1, the D.21 epoch digest tree components and the D.23 `SEAL-simple`
+end-to-end KAT. The draft's own vector file is not published, so these are transcribed
+from the text and cross-checked by `Spec/tools/` (see [`Spec/SOURCE.md`](Spec/SOURCE.md)).
+The drafts have no end-to-end `SEAL-attachment` vector, so whole objects are checked
+against an independent Python computation instead. The draft-02 F.23 vector and
 two golden objects from the shipped format pin `SEALDraft02`.
 
 ## Contributing and Collaboration

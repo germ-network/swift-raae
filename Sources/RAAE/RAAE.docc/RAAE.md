@@ -2,7 +2,7 @@
 
 Random-access authenticated encryption (raAE) and the SEAL construction, per
 [`draft-sullivan-cfrg-raae-04`](https://www.ietf.org/archive/id/draft-sullivan-cfrg-raae-04.txt),
-with the suites, profiles and masked multiset hash of
+with the suites, profiles and snapshot authenticators of
 [`draft-sullivan-seal-concrete-01`](https://www.ietf.org/archive/id/draft-sullivan-seal-concrete-01.txt).
 
 ## Overview
@@ -66,7 +66,8 @@ the host storing the object:
 - **Store only the published snapshot state.** The `Nh`-octet keyed snapshot and
   `wrapped_acc` come from the SEAL engine, which keeps the unmasked accumulator and the
   per-segment contributions internal: seal-concrete-01 §5.1 forbids surfacing them.
-  ``MaskedMultisetHash`` verifies a snapshot; it does not produce one.
+  ``MaskedMultisetHash`` verifies a snapshot; it does not produce one. The epoch digest
+  tree (``SnapID/epochDigestTree``) is only computed and checked by the SEAL product.
 - **Track usage budgets when driving the core directly.** ``UsageBudget`` states the
   raae-04 §5.8 bounds; the SEAL writer meters them with hard caps for a single live
   writer. Persisting the counters across processes (§5.8.5 makes tracking a MUST),
@@ -98,6 +99,7 @@ the host storing the object:
 
 ### Snapshot authenticator
 
+- ``SnapID``
 - ``MaskedMultisetHash``
 - ``ConstantTime``
 
@@ -106,4 +108,5 @@ the host storing the object:
 - ``SuiteRegistry``
 - ``AEAD``
 - ``KeyDerivation``
+- ``LongHash``
 - ``AEADError``

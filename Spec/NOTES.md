@@ -41,6 +41,8 @@ notes.
 | MMH contribution | `"acc_contrib"` | c-01 §5.1 |
 | MMH keyed snapshot | `"snap_acc"` | c-01 §5.1 |
 | MMH accumulator mask | `"acc_mask"` | c-01 §5.1 |
+| Epoch digest tree head | `"snap_epoch"` | c-01 §5.3 |
+| Epoch digest tree snapshot | `"snap_epoch_root"` | c-01 §5.3 |
 | Segment AAD (`aad_label`) | `"SEAL-DATA"` | c-01 §3.1 |
 | Over-large-field digest | `"raAE-LP-v1"` | raae-04 §4.3 |
 
@@ -60,9 +62,9 @@ the legacy `SEAL-simple` path needs none of them.
   (raae-04 §4.8.1).
 - KDF (c-01 Table 2): `0x0001` HKDF-SHA-256 (Nh 32), `0x0002` HKDF-SHA-384 (Nh 48),
   `0x0003` HKDF-SHA-512 (Nh 64). TurboSHAKE-256 `0x0013` is not implemented.
-- `snap_id` (c-01 Table 3): `0x0000` none, `0x0001` masked multiset hash. The digest
-  transcript `0x0002` and epoch digest tree `0x0003` are not implemented and are
-  rejected as `unsupportedSnapID`, like an unknown `aead_id` or `kdf_id`.
+- `snap_id` (c-01 Table 3): `0x0000` none, `0x0001` masked multiset hash, `0x0003` epoch
+  digest tree. The digest transcript `0x0002` is not implemented and is rejected as
+  `unsupportedSnapID`, like an unknown `aead_id` or `kdf_id`.
 - `nonce_mode` (c-01 Table 4): `0x00` random, `0x01` derived.
 - `segment_max`: raae-04 §4.2.1 allows any power of two of at least 4096; c-01 §3.1
   supports 16384 and 65536. The core takes the first rule and the envelope the second.
@@ -78,13 +80,16 @@ the legacy `SEAL-simple` path needs none of them.
 - "An encryptor MUST set payload_info to a (nonce_mode, snap_id, segment_commitment)
   tuple that is valid for its protocol_id, and a decryptor MUST reject any object
   whose tuple is not." A derived nonce under `SEAL-RW-v1` requires an MRAE AEAD.
-- **Core** (`PayloadSchedule.init`): `SEAL-RW-v1` requires `snap_id 0x0001`, the only
-  non-null authenticator implemented; `SEAL-RO-v1` requires derived mode and admits
-  `0x0000` or `0x0001`; `SEAL-AO-v1` is refused. Unknown protocol IDs are
-  tuple-unconstrained (custom profiles carry their own rules) but keep the strict MRAE
-  gate for derived mode.
+- **Core** (`PayloadSchedule.init`): `SEAL-RW-v1` requires `snap_id 0x0001`;
+  `SEAL-RO-v1` requires derived mode and admits every implemented `snap_id`;
+  `SEAL-AO-v1` is refused. The epoch digest tree is implemented for derived nonces and
+  write-once objects, so `0x0003` under `SEAL-RW-v1` or a custom protocol ID is refused as
+  `invalidProfileTuple`, although Table 5 allows it under `SEAL-RW-v1`. Otherwise unknown
+  protocol IDs are tuple-unconstrained (custom profiles carry their own rules) but keep
+  the strict MRAE gate for derived mode.
 - **Engine** (`SEALConfiguration`): `SEAL-RO-v1` uses derived mode and `snap_id
   0x0000`; `SEAL-RW-v1` uses `0x0001`, and derived mode exactly when the AEAD is MRAE.
+  `SEALAttachment` is `SEAL-RO-v1` with `0x0003`.
 - Write-once is normative: "an encryptor under SEAL-RO-v1 MUST NOT rewrite a segment
   once it has been written" (c-01 §3.2). `resumeWriting` refuses `SEAL-RO-v1`.
 
@@ -94,25 +99,27 @@ Each row fixes profile, `segment_max`, `nonce_mode`, epoch length, `snap_id` and
 layout; the cipher suite stays caller-chosen, as in `SEAL-simple(aead_id, kdf_id)`.
 Every row uses `commitment_length = Nh` and a fresh 32-octet salt per object.
 
-| id | Name | Profile | segment_max | nonce_mode | epoch | snap_id | layout | `SEALScheme` |
+| id | Name | Profile | segment_max | nonce_mode | epoch | snap_id | layout | here |
 |----|------|---------|-------------|------------|-------|---------|--------|--------------|
-| 0x0001 | SEAL-simple | RO | 65536 | derived | 32 | 0x0000 | linear | `.simple` |
-| 0x0002 | SEAL-attachment | RO | 65536 | derived | 10 | 0x0003 | aligned | — |
+| 0x0001 | SEAL-simple | RO | 65536 | derived | 32 | 0x0000 | linear | `SEALScheme.simple` |
+| 0x0002 | SEAL-attachment | RO | 65536 | derived | 10 | 0x0003 | aligned | `SEALAttachment` |
 | 0x0003 | SEAL-attachment-small | RO | 65536 | derived | 10 | 0x0002 | aligned | — |
-| 0x0004 | SEAL-editable | RW | 65536 | random | 16 | 0x0001 | linear | `.editable` |
-| 0x0005 | SEAL-memory | RW | 16384 | random | 16 | 0x0001 | aligned | `.memory` |
-| 0x0006 | SEAL-disk | RW | 16384 | random | 16 | 0x0001 | split | `.disk` |
-| 0x0007 | SEAL-compact | RW | 16384 | derived | 16 | 0x0001 | aligned | `.compact` |
+| 0x0004 | SEAL-editable | RW | 65536 | random | 16 | 0x0001 | linear | `SEALScheme.editable` |
+| 0x0005 | SEAL-memory | RW | 16384 | random | 16 | 0x0001 | aligned | `SEALScheme.memory` |
+| 0x0006 | SEAL-disk | RW | 16384 | random | 16 | 0x0001 | split | `SEALScheme.disk` |
+| 0x0007 | SEAL-compact | RW | 16384 | derived | 16 | 0x0001 | aligned | `SEALScheme.compact` |
 | 0x0008 | SEAL-log | AO | 16384 | derived | 16 | 0x0000 | append-log | — |
 
 - "A row's epoch_length is a choice, so the cipher suite's default epoch_length …
   does not apply to a named instantiation" (c-01 §7): the row's value stands under a
   256-bit-nonce suite too. draft-02 instead forced `epoch_length 63` there; that
   override is gone.
-- `SEAL-compact` requires an MRAE AEAD. The attachment rows and `SEAL-log` need a
-  strict authenticator or the append-only profile, so they have no `SEALScheme` case.
-- Only the `SEAL-simple` layout ships, so only `.simple` is a complete instantiation;
-  the other cases are parameter sets.
+- `SEAL-compact` requires an MRAE AEAD. `SEAL-attachment` is a type of its own rather
+  than a `SEALScheme` case, because its reader checks each segment against a reference
+  the caller supplies. `SEAL-attachment-small` and `SEAL-log` need the digest transcript
+  and the append-only profile, which are not implemented.
+- `.simple` and `SEALAttachment` ship with their layouts, so they are complete
+  instantiations; the other cases are parameter sets.
 
 ## Reduced immutable linear layout (c-01 §4.1, §4.5)
 
@@ -144,8 +151,8 @@ salt, the commitment, and the per-segment ciphertext and tags".
   since a partial download claims nothing.
 - Pinned byte-exact by the D.23 `SEAL-simple` vector (92 = 32 + 32 + 12 + 16 octets),
   and under the draft-02 schedule by F.23 and the two legacy golden objects.
-- No layout with a snapshot is serialized. Under `SEAL-RW-v1` the engine hands the host
-  a `SEALSnapshot`; c-01 §4.1 places the keyed snapshot and then the aux region
+- No linear layout with a snapshot is serialized. Under `SEAL-RW-v1` the engine hands the
+  host a `SEALSnapshot`; c-01 §4.1 places the keyed snapshot and then the aux region
   (`wrapped_acc` for the masked multiset hash) after the commitment.
 
 ## payload_info and the payload schedule (raae-04 §4.4.1, §4.5.1)
@@ -163,8 +170,10 @@ nonce_base  = KDF(protocol_id, "nonce_base",  [CEK], payload_info, Nn)   ; deriv
 - Each element is framed individually; `wireBytes` is their unframed concatenation,
   45 octets.
 - `segment_commitment` is `0x00` "when the leaf does not bind the segment's content".
-  `0x01` needs a strict authenticator, none is implemented, and nothing parses
-  `payload_info` from bytes, so this package only ever emits `0x00`.
+  `PayloadInfo` derives it from `snap_id`: `0x01` with the epoch digest tree and `0x00`
+  otherwise, so "a linear authenticator with the ciphertext digest set" (c-01 §3.2), an
+  invalid tuple, cannot be expressed. raae-04 §4.4.1 calls the element "a choice
+  independent of snap_id", and the tree without the digest is not supported here.
 - `epoch_length` MUST be below 64 on encode and decode (raae-04 §4.4.1). The CEK and
   salt are 32 octets (raae-04 §4.2.4).
 - **G** (raae-04 §4.5.1, §4.6): only the commitment binds the global associated data,
@@ -230,6 +239,53 @@ wrapped_acc           = acc XOR acc_mask(n_seg, snapshot)
   that `acc` only because the snapshot over it just matched.
 - An empty set is a valid masked-multiset-hash object ("An object with n_seg = 0 is a
   valid empty object").
+
+## Epoch digest tree (c-01 §5.3)
+
+```
+leaf(i)  = LH(ct_i) || tag_i || uint64((i << 1) | is_final)       ; raae-04 §4.7.2, derived mode, A_i empty
+d_e      = KDF(protocol_id, "snap_epoch",      [snap_key],
+               [...payload_info, commitment, uint64(m_e),   LH(encode(leaves of epoch e))], Nh)
+snapshot = KDF(protocol_id, "snap_epoch_root", [snap_key],
+               [...payload_info, commitment, uint64(n_seg), LH(d_0 || ... || d_{n_ep-1})], Nh)
+```
+
+- An epoch is `2^r` consecutive segments with `r = epoch_length`, and `m_e` counts the
+  leaves it holds: "Only the final epoch may be short." The leaves are framed; the heads
+  are fixed length and are not.
+- The ordering is strict, and the leaf carries `LH(ct_i)`, so against a fixed snapshot
+  even a CEK holder needs a second preimage to change a segment (c-01 §6.3). That holds
+  only while the snapshot itself is authenticated outside the object.
+- Not implemented: the public snapshot, intermediate snapshots (c-01 §5.3.1), updates
+  after a rewrite, random nonces and per-segment `A_i`.
+
+## Aligned layout of `SEAL-attachment` (c-01 §4.2, §4.5)
+
+```
+object = header || leading slot || segments
+header = salt(32) || commitment(Nh) || snapshot(Nh) || d_0 ... d_{n_ep-1} || (LH(ct_i) || tag_i) for each i
+```
+
+- The header is `32 + 2·Nh + n_ep·Nh + (Nh + Nt)·n_seg` octets (c-01 §4.5). There is no
+  prefix ahead of it.
+- **The leading slot.** c-01 §4.2 allows two forms, "chosen before writing": the first
+  segment fills the slot, or zeros do. The draft does not fix the choice, and a reader
+  has to make the same one, since nothing on the wire records it.
+  Here the first segment fills the slot, with the fewest segments such that none is
+  empty (an empty plaintext is one empty segment). Where no count allows that, the slot
+  is zero-padded to the next boundary, with `ceil(length / segment_max)` segments. That
+  happens because the header grows with the count: with the row's parameters at `Nh = 32`,
+  first for lengths 89,129,009 to 89,259,984.
+- **Padding is not checked.** The reader never sees it. A protocol that needs every octet
+  of the object fixed carries a digest of the whole object.
+- **The reader recomputes the heads** from every entry, once, which c-01 §5.3 permits:
+  "an implementation MAY recompute them rather than rely on the stored ones, at the cost
+  of reading every entry". The entries are 48 octets per 64 KiB at `Nh = 32` and precede
+  all ciphertext. It then opens a segment from that segment's ciphertext alone. The
+  stored heads and the object's own copy of the reference are still compared, so an
+  object that a reader relying on them would refuse is refused here too.
+- **The reference** is the object's first `32 + 2·Nh` octets, returned apart from the
+  object. The reader takes the salt, commitment and snapshot from the caller's copy.
 
 ## Segment sets
 
@@ -316,6 +372,11 @@ parsing in `Sources/SEAL/Envelope.swift`:
   `chunk = Int(clamping: segment_max)`, so no sum can pass `Int.max` even where
   `segment_max` clamps to it on a 32-bit platform. A `segment_max` above `Int.max`
   only clamps the stride, and no object that large can be held in memory there.
+- **Attachments.** `SEALAttachment.geometry` takes the plaintext length from the caller
+  and refuses one that is negative or above `Int.max / 2`, which leaves room for the
+  header and padding, so its products and sums (c-01 §10.1) cannot overflow.
+  `startDecryption` compares the supplied sizes with that geometry before it reads or
+  allocates anything by them. Capping the length, and with it the header, is the host's.
 - **Verification work.** `open` decrypts every segment, so its work is linear in the
   supplied object. Limits on object size and on repeated presentations are the
   host's.
