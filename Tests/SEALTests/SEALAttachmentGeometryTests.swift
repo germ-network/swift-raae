@@ -41,16 +41,17 @@ struct SEALAttachmentGeometryTests {
 		/// Lengths on both sides of every edge at which up to `count` segments can change
 		/// the layout.
 		func edges(upTo count: Int) -> [Int] {
-			let edges = (1...count).flatMap { n in
+			var lengths: Set<Int> = []
+			for n in 1...count {
 				// Full segments alone, then the least and the most that `n` segments
 				// hold with the first in the slot.
-				[
-					(n - 1) * segmentMax, slot(n) + (n - 2) * segmentMax,
-					slot(n) + (n - 1) * segmentMax,
-				]
+				let full = (n - 1) * segmentMax
+				let most = slot(n) + full
+				for edge in [full, most - segmentMax, most] {
+					lengths.formUnion([edge - 1, edge, edge + 1])
+				}
 			}
-			return Set(edges.flatMap { [$0 - 1, $0, $0 + 1] }).filter { $0 >= 0 }
-				.sorted()
+			return lengths.filter { $0 >= 0 }.sorted()
 		}
 	}
 
