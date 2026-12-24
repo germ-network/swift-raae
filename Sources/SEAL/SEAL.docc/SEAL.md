@@ -74,18 +74,24 @@ The engine authenticates what it is given; a few properties only the host can su
   aggregate target across every object and key (raae-04 §5.8.2) is the consuming
   protocol's, and so is metering verification attempts: §5.8.7.4 counts their blocks
   in `L_obj`, "which the encryptor does not observe".
-- **Know when content is expected.** Under `SEAL-RO-v1` no snapshot runs: the
-  profile has no empty object, so truncation-to-empty is rejected, but a truncation
+- **Know when content is expected.** A ``SEALConfiguration`` under `SEAL-RO-v1` runs no
+  snapshot: it has no empty object, so truncation-to-empty is rejected, but a truncation
   to a shorter non-empty prefix that re-marks its last segment is authorized by the CEK
-  holder and verifies. Whole-object integrity needs `SEAL-RW-v1` or a layer above.
+  holder and verifies. Whole-object integrity needs `SEAL-RW-v1`, ``SEALAttachment``
+  with a trusted reference, or a layer above.
 - **Own serialization, or use the immutable container.** The engine deals in values
   (``SealedObjectHeader``, ``SealedSegment``, ``SEALSnapshot``) and placement is the
-  consuming protocol's job (raae-04 §2.1). One layout ships: the reduced immutable
-  linear form (seal-concrete-01 §4.5) via ``SEALConfiguration/seal(_:cek:globalAssociatedData:)`` and
+  consuming protocol's job (raae-04 §2.1). Two layouts ship, each with the one
+  instantiation that uses it. The first is the reduced immutable linear form (seal-concrete-01 §4.5) via ``SEALConfiguration/seal(_:cek:globalAssociatedData:)`` and
   ``SEALConfiguration/open(_:cek:globalAssociatedData:)``, which makes
-  ``SEALScheme/simple`` a complete `SEAL-simple` instantiation. Other seal-concrete-01
-  Table 10 rows are
-  only claimable together with their bound layout.
+  ``SEALScheme/simple`` a complete `SEAL-simple` instantiation. The second is the
+  aligned layout of ``SEALAttachment``. Other seal-concrete-01 Table 10 rows
+  are only claimable together with their bound layout.
+- **Authenticate an attachment's reference.** ``SealedAttachment/reference`` is what
+  makes ``SEALAttachment`` safe against someone who holds the CEK, so take it from an
+  authenticated message, never from the object. Take the plaintext length from there
+  too, and cap it: it decides how much a reader fetches and allocates. Sealing takes and
+  returns whole values in memory; only opening is incremental.
 - **Under the immutable container, completeness is the final segment.** Interior
   segments authenticate individually; only opening the last one with `is_final = 1`
   proves the object is whole (seal-concrete-01 §3.2). ``SEALLinearGeometry`` exists
@@ -133,6 +139,13 @@ The engine authenticates what it is given; a few properties only the host can su
 ### Immutable container (seal-concrete-01 §4.5)
 
 - ``SEALLinearGeometry``
+
+### Attachments (seal-concrete-01 §7)
+
+- ``SEALAttachment``
+- ``SealedAttachment``
+- ``SEALAttachmentGeometry``
+- ``SEALAttachmentReader``
 
 ### Self-describing envelope
 

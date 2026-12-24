@@ -25,25 +25,29 @@ public enum SuiteRegistry {
 		}
 	}
 
-	/// Whether a `snap_id` is a supported code point. There is no snapshot backend
-	/// type to resolve — ``MaskedMultisetHash`` is the only authenticator — so unlike
-	/// ``aead(id:)``/``kdf(id:)`` this is a validity predicate rather than a factory.
-	/// seal-concrete-01 Table 3 also defines `snap_id` 0x0002 (digest transcript) and 0x0003
-	/// (epoch digest tree); this build implements neither, so both are unknown here and
-	/// `PayloadSchedule.init` rejects them as `unsupportedSnapID`.
+	/// Whether a `snap_id` is a supported code point. The authenticators share no backend
+	/// type to resolve, so unlike ``aead(id:)``/``kdf(id:)`` this is a validity predicate
+	/// rather than a factory.
+	/// seal-concrete-01 Table 3 also defines `snap_id` 0x0002 (digest transcript); this build
+	/// does not implement it, so it is unknown here and `PayloadSchedule.init` rejects it
+	/// as `unsupportedSnapID`.
 	public static func isKnownSnapID(_ id: UInt16) -> Bool {
-		id == SnapID.none || id == SnapID.maskedMultisetHash
+		[SnapID.none, SnapID.maskedMultisetHash, SnapID.epochDigestTree].contains(id)
 	}
 }
 
-/// `snap_id` code points (seal-concrete-01 Table 3). Only the two implemented here are
-/// named; the table also defines 0x0002 (digest transcript) and 0x0003 (epoch digest tree),
-/// which are unimplemented and rejected by ``SuiteRegistry/isKnownSnapID(_:)``.
+/// `snap_id` code points (seal-concrete-01 Table 3). Only the three implemented here are
+/// named; the table also defines 0x0002 (digest transcript), which is unimplemented and
+/// rejected by ``SuiteRegistry/isKnownSnapID(_:)``.
 public enum SnapID {
 	/// No snapshot authenticator.
 	public static let none: UInt16 = 0x0000
 	/// Masked multiset hash (seal-concrete-01 §5.1).
 	public static let maskedMultisetHash: UInt16 = 0x0001
+	/// Epoch digest tree (seal-concrete-01 §5.3). Valid here only under `SEAL-RO-v1`.
+	/// This product derives the keys of such an object but does not vend its snapshot:
+	/// the SEAL product's `SEALAttachment` computes and checks it.
+	public static let epochDigestTree: UInt16 = 0x0003
 }
 
 /// Profile protocol identifiers (seal-concrete-01 §3.2, Table 5).
@@ -58,7 +62,7 @@ public enum ProtocolID {
 }
 
 /// Schedule + snapshot label strings: raae-04 §4.4.3 Table 4 for the key schedule, and
-/// seal-concrete-01 §5.1 for the masked multiset hash's three.
+/// seal-concrete-01 §5.1 and §5.3 for the authenticators' own.
 enum Label {
 	/// Profile AAD label, bound as the first element of every segment AAD (raae-04
 	/// §4.4.2); seal-concrete-01 §3.1 fixes its value.
@@ -71,4 +75,7 @@ enum Label {
 	static let accContrib = Bytes.ascii("acc_contrib")
 	static let snapAcc = Bytes.ascii("snap_acc")
 	static let accMask = Bytes.ascii("acc_mask")
+	/// seal-concrete-01 §5.3: `epoch_head_label` and `head_label`.
+	static let snapEpoch = Bytes.ascii("snap_epoch")
+	static let snapEpochRoot = Bytes.ascii("snap_epoch_root")
 }

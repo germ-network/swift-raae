@@ -66,9 +66,12 @@ public struct PayloadSchedule {
 		/// The `(nonce_mode, snap_id)` tuple is not valid for the named profile
 		/// (seal-concrete-01 §3.2, Table 5): `SEAL-RW-v1` requires a snapshot
 		/// authenticator, and a derived nonce under it needs an MRAE AEAD; `SEAL-RO-v1`
-		/// requires derived nonce mode and admits `snap_id 0x0000` or `0x0001`. An
-		/// encryptor MUST set a valid tuple and a decryptor MUST reject an invalid one. Unknown protocol IDs carry their own profile rules
-		/// and are not constrained here.
+		/// requires derived nonce mode. An encryptor MUST set a valid tuple and a
+		/// decryptor MUST reject an invalid one. Unknown protocol IDs carry their own
+		/// profile rules and are not constrained here, except that this package
+		/// implements ``SnapID/epochDigestTree`` for `SEAL-RO-v1` alone: any other
+		/// protocol ID with it is refused, although the draft allows it under
+		/// `SEAL-RW-v1`.
 		/// Also thrown, carrying the object's own tuple, when the package-only draft-02
 		/// revision is asked for anything but the shipped `SEAL-simple` row.
 		case invalidProfileTuple(nonceMode: PayloadInfo.NonceMode, snapID: UInt16)
@@ -163,15 +166,19 @@ public struct PayloadSchedule {
 		// carries whole-object integrity. A decryptor "MUST reject any object whose
 		// tuple is not" valid; unknown protocol IDs define their own profile rules and
 		// are not constrained here. The snap_ids themselves are limited to the known
-		// set above.
+		// set above, and the epoch digest tree further to SEAL-RO-v1: it is implemented
+		// for derived nonces and write-once objects alone.
 		if isWriteOnce {
 			guard payloadInfo.nonceMode == .derived else {
 				throw ScheduleError.invalidProfileTuple(
 					nonceMode: payloadInfo.nonceMode, snapID: payloadInfo.snapID
 				)
 			}
-		} else if protocolID == ProtocolID.mutable {
-			guard payloadInfo.snapID == SnapID.maskedMultisetHash else {
+		} else {
+			let isMutable = protocolID == ProtocolID.mutable
+			guard payloadInfo.snapID != SnapID.epochDigestTree,
+				!isMutable || payloadInfo.snapID == SnapID.maskedMultisetHash
+			else {
 				throw ScheduleError.invalidProfileTuple(
 					nonceMode: payloadInfo.nonceMode, snapID: payloadInfo.snapID
 				)

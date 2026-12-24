@@ -1,0 +1,37 @@
+{
+	"name": "D.21 Epoch Digest Tree Component Vectors",
+	"source": "draft-sullivan-seal-concrete-01 Appendix D.21, with ct_0 and ct_1 from D.20.1; transcribed from the published text",
+	"derived_fields": [],
+	"protocol_id": "SEAL-RO-v1",
+	"cek_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"payload_info": {
+		"aead_id": 2,
+		"segment_max": 65536,
+		"kdf_id": 1,
+		"snap_id": 3,
+		"segment_commitment": 1,
+		"nonce_mode": 1,
+		"epoch_length": 1,
+		"salt_hex": "0404040404040404040404040404040404040404040404040404040404040404"
+	},
+	"schedule": {
+		"commitment_hex": "dbd84f656f33d0813709cae78e48cf67acd550c18dbe06309a05a8dd8a31e7b2",
+		"snap_key_hex": "f2907b32bbcfe226afa5f560717455ad76875058328280af262ce0529ebae0ee"
+	},
+	"ciphertexts_hex": [
+		"000102030405060708090a0b0c0d0e0f",
+		"1011121314151617"
+	],
+	"leaves_hex": [
+		"b726af81e3cadd5c7a486e6a3becc39b1c5628da64e8145161124bc172a4ad64202122232425262728292a2b2c2d2e2f0000000000000000",
+		"3c36a934a52861d5b6c1da66ab493edb41f744771e16750ac409b3bed2758f87303132333435363738393a3b3c3d3e3f0000000000000002",
+		"2c8e6a5e8019913bebc27623854e35e32bcd1ef439372403f8492e60d571cad1404142434445464748494a4b4c4d4e4f0000000000000004",
+		"cbd4067f9d6dc18f7bb5f33675a1b01e6ce102113947a9dc1045776b8e62d200505152535455565758595a5b5c5d5e5f0000000000000007"
+	],
+	"epoch_heads_hex": [
+		"669ffe7ce2281f3b13048eff1d6cdf1d4e32a0c5d834ddddc4c6dc701585ee24",
+		"44fbe7e8cb17c936b4f229abb5474aa4a777f00f86541d4f6c31f6f2eb4c8aa3"
+	],
+	"snapshot_hex": "4fdcb3d3a1d88e32663b0f37c89a6d792e092dfc0f10fa0ca73f8aa7022a75f7",
+	"snapshot_at_2_hex": "4cb454fbcf7755403655fab974a323a09b304ddd992da05c9dd147788026d7a1"
+}

@@ -6,7 +6,7 @@ import Foundation
 /// Wire layout (each element is also `frame()`d individually when fed to the KDF):
 /// ```
 /// aead_id(uint16) | segment_max(uint32) | kdf_id(uint16) | snap_id(uint16) |
-/// segment_commitment(uint8, 0x00) | nonce_mode(uint8) | epoch_length(uint8) | salt(32)
+/// segment_commitment(uint8) | nonce_mode(uint8) | epoch_length(uint8) | salt(32)
 /// ```
 public struct PayloadInfo: Equatable, Sendable {
 	/// Nonce construction (raae-04 Table 5).
@@ -28,9 +28,7 @@ public struct PayloadInfo: Equatable, Sendable {
 	/// with valid commitments and snapshots. Generate fresh random octets per object.
 	public var salt: [UInt8]
 	/// Selects the `payload_info` encoding. Always `.current` through the public
-	/// initializer. Under `.current` the element list carries `segment_commitment`
-	/// as the constant `0x00`: setting it needs a strict snapshot authenticator,
-	/// and none is implemented here.
+	/// initializer. Only `.current` carries `segment_commitment`.
 	package var wireRevision: WireRevision = .current
 
 	public init(
@@ -76,6 +74,11 @@ public struct PayloadInfo: Equatable, Sendable {
 	/// The ordered list of elements the KDF frames individually as `info`: the eight
 	/// raae-04 §4.4.1 elements, or under `.draft02SealSimple` the seven without
 	/// `segment_commitment`.
+	///
+	/// `segment_commitment` follows from `snap_id`, so an invalid pair cannot be written
+	/// down: this package always sets it with the epoch digest tree, its one strict
+	/// authenticator, and "a linear authenticator with the ciphertext digest set is one
+	/// such invalid tuple" (seal-concrete-01 §3.2).
 	var kdfInfoElements: [[UInt8]] {
 		var elements: [[UInt8]] = [
 			Bytes.uint16(Int(aeadID)),
@@ -83,7 +86,9 @@ public struct PayloadInfo: Equatable, Sendable {
 			Bytes.uint16(Int(kdfID)),
 			Bytes.uint16(Int(snapID)),
 		]
-		if wireRevision == .current { elements.append([0x00]) }
+		if wireRevision == .current {
+			elements.append([snapID == SnapID.epochDigestTree ? 0x01 : 0x00])
+		}
 		elements += [[nonceMode.rawValue], [epochLength], salt]
 		return elements
 	}

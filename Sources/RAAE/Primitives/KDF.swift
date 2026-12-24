@@ -65,7 +65,7 @@ extension KeyDerivation {
 }
 
 /// Label for the over-large-field digest `LH` (raae-04 §4.3).
-private let longHashLabel = Bytes.ascii("raAE-LP-v1")
+let longHashLabel = Bytes.ascii("raAE-LP-v1")
 
 /// Two-step HKDF KDF (raae-04 §4.3.1, seal-concrete-01 Table 2). Generic over the
 /// swift-crypto hash.
